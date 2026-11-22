@@ -1,0 +1,5 @@
+11-21 23:22:15.561 I/KeybrotMetrics( 6059): selection_contact_ms=790
+11-21 23:22:24.130 I/KeybrotMetrics( 6059): selection_contact_ms=792
+11-21 23:22:32.695 I/KeybrotMetrics( 6059): selection_contact_ms=789
+11-21 23:22:41.262 I/KeybrotMetrics( 6059): selection_contact_ms=791
+11-21 23:26:13.569 I/KeybrotMetrics( 7128): layout=sphere frames=600 median_ms=38.208935 p95_ms=42.101357 over_16_7_ms=599

@@ -1,0 +1,7 @@
+21 November 2026 — standalone report QA
+Rendered current report in Chromium headless at 1440 × 1100 and 412 × 915.
+Inspected desktop header, mobile header, and evidence section with dark host captures.
+Verified actual Dark host button changes both image sources to the saved dark captures.
+Desktop document width 1425 <= viewport 1440; mobile document width 397 <= viewport 412.
+No broken images; all local report links and internal anchors resolve.
+No external assets or network requests required by the report.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.zooptype.ztype.input.InputControllerTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-11-22T07:19:36" hostname="thoth" time="0.02">
+  <properties/>
+  <testcase name="learning off private fields and erase stop personalization" classname="com.zooptype.ztype.input.InputControllerTest" time="0.008"/>
+  <testcase name="keep and accept are different operations without implicit spaces" classname="com.zooptype.ztype.input.InputControllerTest" time="0.006"/>
+  <testcase name="undo removes one character and continuation preserves exact text" classname="com.zooptype.ztype.input.InputControllerTest" time="0.001"/>
+  <testcase name="space before concept is not duplicated and sequences stay intact" classname="com.zooptype.ztype.input.InputControllerTest" time="0.0"/>
+  <testcase name="duplicate stale and previous session callbacks are rejected" classname="com.zooptype.ztype.input.InputControllerTest" time="0.001"/>
+  <testcase name="clear only clears composition and external cursor move ends it" classname="com.zooptype.ztype.input.InputControllerTest" time="0.0"/>
+  <testcase name="failed editor operations do not advance state or revision" classname="com.zooptype.ztype.input.InputControllerTest" time="0.0"/>
+  <testcase name="terminal prefixes remain composing until an explicit action" classname="com.zooptype.ztype.input.InputControllerTest" time="0.001"/>
+  <testcase name="concept preserves full emoji and appends to accepted word once" classname="com.zooptype.ztype.input.InputControllerTest" time="0.0"/>
+  <testcase name="private input policy covers text numeric and requested no-learning fields" classname="com.zooptype.ztype.input.InputControllerTest" time="0.0"/>
+  <testcase name="density pagination preserves all alphabet choices" classname="com.zooptype.ztype.input.InputControllerTest" time="0.001"/>
+  <testcase name="ranking examines late candidates and can ignore personal boosts" classname="com.zooptype.ztype.input.InputControllerTest" time="0.002"/>
+  <testcase name="one committed word pair records exactly one transition" classname="com.zooptype.ztype.input.InputControllerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

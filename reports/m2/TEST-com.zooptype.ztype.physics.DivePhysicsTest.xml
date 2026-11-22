@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.zooptype.ztype.physics.DivePhysicsTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-11-22T07:10:25" hostname="thoth" time="0.003">
+  <properties/>
+  <testcase name="magnetism decays when not focused" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.001"/>
+  <testcase name="bad delta times are rejected" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="linger builds magnetism when focused and touching" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="full reset clears everything" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="touch up clears touching state" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="sphere radius shrinks during zoom" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="camera phi is clamped to avoid gimbal lock" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="shouldSelect returns true when zoom exceeds threshold" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="touch movement creates velocity" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="focus node tracking works" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="velocity decays when not touching" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="initial state is centered and still" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="reset preserves camera rotation but clears zoom" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="look direction is unit vector" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <testcase name="touch down sets touching state" classname="com.zooptype.ztype.physics.DivePhysicsTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

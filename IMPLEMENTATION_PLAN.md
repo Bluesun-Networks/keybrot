@@ -1,8 +1,8 @@
 # Keybrot implementation plan
 
-Created 21 November 2026. Status: M0 local baseline verified on 21 November 2026; M1 is next. Hosted CI execution remains pending.
+Created 21 November 2026. Status: M0–M2 have local build/editor evidence. M3 comparison tooling is implemented; its physical-device and five-person evaluation is blocked on access to phones and participants. Hosted CI execution remains pending.
 
-Based on the [project status report](reports/project-status.html), its [reproducible audit](reports/audit.py), and the local source at `69a60b0`. The report remains dated 8 November to preserve when its assessment was made. No newer application commits were present when this plan was written. Subsequent M0 results are recorded in [baseline evidence](reports/m0/README.md).
+Based on the [current status report](reports/project-status.html), the [initial assessment](reports/initial-assessment.html) of source `69a60b0`, and subsequent local verification. See [M0](reports/m0/README.md), [M1](reports/m1/README.md), [M2](reports/m2/README.md) and [current pilot evidence](reports/pilot/README.md). Original findings below are historical, not current defects.
 
 ## Goal and product direction
 
@@ -12,12 +12,12 @@ The next deliverable is a **reliable input pilot**: a person can enter a message
 
 The strategy's infinite hallway remains the intended experience. Use the existing sphere as the working baseline while fixing input correctness, then compare a forward-motion layout against it. Make the final spatial-design decision with observed usability and performance evidence.
 
-## Baseline and evidence limits
+## Original baseline and evidence limits
 
-- The project has 20 Kotlin production files, 1,006 bundled dictionary words, 10 concept suites containing 47 entries, and 32 declared unit tests.
+- The initial snapshot had 20 Kotlin production files, 1,006 bundled dictionary words, 10 concept suites containing 47 entries, and 32 declared unit tests.
 - The source review found unconditional word completion, incomplete concept selection/rendering, competing input-state mutation paths, incomplete literal input, and inconsistent learning/ranking behavior.
-- The static dictionary audit found 335 words with a shorter dictionary word as a proper prefix. Current auto-commit interrupts their direct letter paths; this is not a measured failure rate for all autocomplete routes.
-- The previous build attempt stopped because Java was unavailable. Current compilation, test success, transparency, frame rates, and device usability are not established.
+- The static dictionary audit found 335 words with a shorter dictionary word as a proper prefix. The original auto-commit interrupted their direct letter paths; this is not a measured failure rate for all autocomplete routes.
+- The previous build attempt stopped because Java was unavailable. Compilation and editor behavior are now verified locally; physical-phone performance and usability are still not established.
 - The original four implementation briefs are design references. This plan is the current order of execution; existing features must be verified rather than treated as completed solely because code exists.
 
 ## Execution order
@@ -29,9 +29,9 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 | Milestone | Outcome | Dependency | State |
 | --- | --- | --- | --- |
 | M0 | Reproducible build and observed IME session | None | Local baseline verified; hosted CI pending |
-| M1 | Exact text entry with predictable correction and commit | M0 | Not started |
-| M2 | One complete concept journey with trustworthy learning controls | M1 | Not started |
-| M3 | Evidence for the spatial interaction and performance targets | M2 | Not started |
+| M1 | Exact text entry with predictable correction and commit | M0 | Verified in local logic and Android editor checks |
+| M2 | One complete concept journey with trustworthy learning controls | M1 | Local integration verified; broader device trust checks remain |
+| M3 | Evidence for the spatial interaction and performance targets | M2 | Tooling and layout experiment ready; physical/user gate open |
 | M4 | Broader Android keyboard alpha | M3 go decision | Deferred |
 
 ## M0 — Establish the baseline
@@ -54,30 +54,32 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 **Purpose:** make user intention, rather than dictionary structure or event timing, determine committed text.
 
+**Local evidence:** explicit actions and immutable rendering snapshots landed in `b748812`. The latest [pilot evidence](reports/pilot/README.md) adds real-editor checks for both densities, the word corpus, cursor/selection replacement, emoji, settings and both flight layouts. This does not establish usability or all host-app behavior.
+
 ### M1.1 — One owner for input state
 
-- [ ] Introduce explicit input actions such as letter selection, accept candidate, commit literal text, undo, clear composition, select concept, and editor action. Carry stable node identities and full strings where appropriate.
-- [ ] Dispatch selection and touch actions to a single owner of composition, trie navigation, and host-editor updates. Give rendering immutable snapshots; establish an explicit ownership boundary for physics too.
-- [ ] Remove the competing consumption of pending selections. Ignore stale actions after a session reset and prevent a swipe from also committing a pending dive unintentionally.
-- [ ] Test exactly-once selection and deterministic ordering around swipes, cancellation, hide/show and editor switches.
+- [x] Introduce explicit input actions such as letter selection, accept candidate, commit literal text, undo, clear composition, select concept, and editor action. Carry stable node identities and full strings where appropriate.
+- [x] Dispatch selection and touch actions to a single owner of composition, trie navigation, and host-editor updates. Give rendering immutable snapshots; establish an explicit ownership boundary for physics too.
+- [x] Remove the competing consumption of pending selections. Ignore stale actions after a session reset and prevent a swipe from also committing a pending dive unintentionally.
+- [x] Test exactly-once selection and deterministic ordering around swipes, cancellation, hide/show and editor switches.
 
 **Primary files:** `ZTypeIMEService.kt`, `GestureProcessor.kt`, `ZTypeRenderer.kt`, `TrieNavigator.kt`, `DivePhysics.kt`.
 
 ### M1.2 — Separate word completion from continuation
 
-- [ ] Treat an end-of-word as an available completion, not an automatic reset. Preserve letter children and concept children at terminal words.
-- [ ] Make the accepted candidate visible before it is committed. Keep accepting a prediction distinct from committing the exact typed text.
-- [ ] Give undo a single-character composition behavior; keep clearing the whole word a separate action. Keep trie state, displayed prefix and host composition synchronized.
-- [ ] Define spacing rules explicitly so committing a word or concept does not silently insert unwanted spaces in punctuation or non-prose fields.
+- [x] Treat an end-of-word as an available completion, not an automatic reset. Preserve letter children and concept children at terminal words.
+- [x] Make the accepted candidate visible before it is committed. Keep accepting a prediction distinct from committing the exact typed text.
+- [x] Give undo a single-character composition behavior; keep clearing the whole word a separate action. Keep trie state, displayed prefix and host composition synchronized.
+- [x] Define spacing rules explicitly so committing a word or concept does not silently insert unwanted spaces in punctuation or non-prose fields.
 
 **Regression cases:** `a / an / and`, `he / hello`, `the / there`, `be / beach`; undo then continue; commit an exact prefix instead of its suggested completion; commit once at the intended time. Exercise the controller/service path, not only trie navigation in isolation.
 
 ### M1.3 — Keep all intended input reachable
 
-- [ ] Provide an explicit literal-input route for unknown names and words, digits, punctuation, capitalization, spaces and basic editor actions.
-- [ ] Keep omitted choices accessible at low node density through a visible “more” or equivalent navigation action. Density changes must not change what users are able to type.
-- [ ] Ensure a user can switch to another installed keyboard when a task exceeds pilot scope.
-- [ ] Define behavior for cursor moves, selections and editor changes; do not continue applying stale composition after the host context changes.
+- [x] Provide an explicit literal-input route for unknown names and words, digits, punctuation, capitalization, spaces and basic editor actions.
+- [x] Keep omitted choices accessible at low node density through a visible “more” or equivalent navigation action. Density changes must not change what users are able to type.
+- [x] Ensure a user can switch to another installed keyboard when a task exceeds pilot scope.
+- [x] Define behavior for cursor moves, selections and editor changes; do not continue applying stale composition after the host context changes.
 
 **M1 acceptance:** enter a fixed corpus containing the regression words, an unknown name, a number and a punctuated sentence; correct a deliberate typo; verify exact output in a plain text field and multiline editor. Test minimal and standard density. No forced early commits, dropped selections or duplicate text. Publish the corpus and results with the milestone evidence.
 
@@ -85,23 +87,25 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 **Purpose:** connect the distinctive text-to-concept promise and make learning behavior trustworthy before outside use.
 
+**Local evidence:** full-string concept actions and textures, grapheme deletion, shared settings, complete-subtree ranking and learning policy are implemented. [M2 evidence](reports/m2/README.md) records the initial checks; [pilot evidence](reports/pilot/README.md) records expanded verification. See the [learning contract](docs/INPUT_AND_LEARNING.md).
+
 ### M2.1 — A complete concept journey
 
-- [ ] Keep concepts reachable when a trigger word is complete. Show whether the selected concept appends to or replaces the trigger text; default pilot behavior should be explicit append after word acceptance.
-- [ ] Select concepts by identity, carry their full strings, and render emoji using a texture/glyph path capable of representing the full selected sequence.
-- [ ] Implement and verify `food → pizza emoji → continue typing` before expanding concept coverage.
-- [ ] Support deletion of the selected emoji as one user-perceived character, including multi-code-point cases in the regression corpus.
+- [x] Keep concepts reachable when a trigger word is complete. Show whether the selected concept appends to or replaces the trigger text; default pilot behavior should be explicit append after word acceptance.
+- [x] Select concepts by identity, carry their full strings, and render emoji using a texture/glyph path capable of representing the full selected sequence.
+- [x] Implement and verify `food → pizza emoji → continue typing` before expanding concept coverage.
+- [x] Support deletion of the selected emoji as one user-perceived character, including multi-code-point cases in the regression corpus.
 
 **Primary files:** `TrieNode.kt`, `TrieNavigator.kt`, `NodeLayoutEngine.kt`, `ZTypeRenderer.kt`, `SDFFontAtlas.kt`, service action handling.
 
 ### M2.2 — Coherent ranking and learning
 
-- [ ] Define one documented scoring policy for completions and navigation suggestions. Retrieve the actual highest-scoring candidates rather than truncating map traversal before ranking.
-- [ ] Record each word transition once, under one owner. Verify frequency and context changes affect intended suggestions.
-- [ ] Align settings activity storage with the repository read by the IME (M0 found separate preference files), and verify each control affects the service.
-- [ ] Make learning-off stop collection, application of personalization and persistence according to an explicit user-facing contract.
-- [ ] Clear both in-memory and stored learning data. Confirm old state cannot be saved back after erasure.
-- [ ] Use editor metadata to disable learning in sensitive fields. Review backup behavior for learned data and document the chosen policy.
+- [x] Define one documented scoring policy for completions and navigation suggestions. Retrieve the actual highest-scoring candidates rather than truncating map traversal before ranking.
+- [x] Record each word transition once, under one owner. Verify frequency and context changes affect intended suggestions.
+- [x] Aligned settings storage with the repository used by the IME and verified learning controls in Android tests. Layout, density and theme reads share that storage; physical haptic feel remains in M3.
+- [x] Make learning-off stop collection, application of personalization and persistence according to an explicit user-facing contract.
+- [x] Clear both in-memory and stored learning data. Confirm old state cannot be saved back after erasure.
+- [x] Use editor metadata to disable learning in sensitive fields. Review backup behavior for learned data and document the chosen policy.
 
 **Primary files:** `HybridTrie.kt`, `TrieNode.kt`, `TrieNavigator.kt`, `UserDataRepository.kt`, `ZTypeIMEService.kt`, settings and manifest.
 
@@ -111,19 +115,21 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 **Purpose:** validate the project's original interaction and visual ambitions on top of correct input.
 
+**Prepared:** text-free frame-interval summaries, contact-to-selection timing, sphere/hallway switch, reduced motion, light/dark captures and a [pilot protocol](docs/PILOT_PROTOCOL.md). Emulator timing is diagnostic only. No participant results or physical-phone performance claims have been recorded.
+
 ### M3.1 — Instrument and tune the baseline
 
-- [ ] Resolve the oversized/opaque glyph blocks and poor light-background contrast observed in M0; verify the SDF output, node sizing and composition before a user pilot.
+- [x] Corrected oversized/opaque glyph cells, alpha blending and light-host contrast; captured both layouts on light and dark emulator hosts. Physical-display readability remains a pilot observation.
 - [ ] Record frame-time distributions, slow frames, touch-to-selection time and unintended selections on at least two Android devices. Include a sustained session and idle/hide behavior.
 - [ ] Measure focus stability, repeated targeting and recovery. Check whether touch-event rate or display refresh rate changes steering and selection behavior.
 - [ ] Profile allocation, per-frame sorting, GL state lookup and lifecycle handling before optimizing. Check transparency over both light and dark host content.
-- [ ] Tune steering, magnetism, dwell and haptics from measured problems. Offer reduced motion and adjustable feedback where needed.
+- [x] Corrected steering dependence on frame/touch-event rate with regression tests; added reduced motion and fixed intensity application. Further tuning depends on the physical pilot.
 
 **Proposed performance gate:** on named target devices at a 60 Hz target, p95 application frame time at or below 16.7 ms during a five-minute representative session, with no sustained slowdown or idle rendering problem. Report measurement method, slow-frame share and observed limits. This threshold is a proposed goal, not an existing result.
 
 ### M3.2 — Compare sphere with forward motion
 
-- [ ] Build a narrow hallway-layout experiment behind a development setting; reuse the same actions, language model and task corpus.
+- [x] Built a narrow hallway-layout experiment behind a setting, sharing actions, language model and task corpus; both layouts select once per held contact in Android tests.
 - [ ] Preserve emergence from the selected parent's position. Evaluate the intended down-to-forward gesture without conflating steering and commit gestures.
 - [ ] Compare the sphere and hallway with matched tasks, alternating presentation order to reduce order effects.
 - [ ] Record completion time, errors, correction effort, motion comfort and which design better conveys continuous flight. Document the selected design and update strategy/README together.
@@ -156,11 +162,11 @@ Only begin after the pilot supports the interaction. Write a release checklist f
 
 **Acceptance:** every supported workflow in the release checklist has recorded device results; unresolved issues are explicitly scoped and communicated. The pilot gates alone do not establish release readiness.
 
-## First implementation slice
+## Next executable work
 
-Start with M0, then M1.1 and M1.2. The first functional change should remove forced prefix commits while preserving intentional acceptance and predictable undo under one input-state owner.
+The first slice and local concept integration are complete. Use the [pilot protocol](docs/PILOT_PROTOCOL.md) when two physical Android phones and five new users are available. Record device measurements and participant observations before selecting a layout or beginning M4. The hallway currently changes layout; seamless forward travel and a down-to-forward gesture are not established.
 
-Keep its review focused: demonstrate `hello` remains composing through `he`, `there` remains composing through `the`, undo removes one composing character, and one accept action commits exactly once. Include regressions at the controller/service boundary. Do not add themes, rewrite the renderer or expand the dictionary in that change.
+Remote CI execution also remains pending publication of the local branch. It is separate from the human/device gate; do not report configured CI as a completed hosted run.
 
 ## Deferred work
 
@@ -170,4 +176,4 @@ Cloud sync, Room migration solely for scale, extra themes, particle trails, moti
 
 For each milestone, record the commit, what changed, automated results, device/OS details, observed behavior, remaining limitations and the next decision. Link that evidence from this file and refresh the HTML report when the underlying status changes. Keep failed or unavailable checks visible.
 
-The report, audit and M0 evidence are saved project artifacts. Only the M0 work documented above has been verified; later application changes, physical-device evaluation and the user study remain outstanding.
+The report, plan, implementation and evidence are saved project artifacts. Local correctness checks support the pilot build; physical-device evaluation and the user study remain the next gate. Do not substitute additional features for that evidence.

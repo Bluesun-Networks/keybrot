@@ -94,3 +94,15 @@ Stop the dedicated emulator when finished:
 ```bash
 adb -s emulator-5554 emu kill
 ```
+
+## Actual editor regression checks
+
+Use a dedicated emulator or test profile. This suite installs a debug-only host, switches the default IME, changes test settings and clears synthetic learning data. It is not intended for a personal keyboard profile. Each journey restores the previous default IME.
+
+```bash
+./gradlew testDebugUnitTest assembleDebug lintDebug connectedDebugAndroidTest --continue --console=plain
+```
+
+The instrumented journeys inspect text in real Android editor fields. They cover explicit commits, correction, literal input, two densities, cursor/selection replacement, emoji append/deletion, learning-off/erase/private fields, and one selection per hold in both flight layouts. Screenshots are written under `/data/local/tmp/keybrot-*.png` on the test device. Test result XML is under `app/build/outputs/androidTest-results/connected/debug/`. The debug-only InputTestActivity is excluded from release builds.
+
+Connected tests may uninstall the app afterward; reinstall the generated APK for manual checks. Use the [pilot protocol](PILOT_PROTOCOL.md) for physical-phone profiling and observed usability. These are separate from a passing automated suite.

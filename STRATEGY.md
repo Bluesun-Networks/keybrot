@@ -10,7 +10,7 @@ A "Super Cool," "Flashy," and "Insanely Powerful" single-finger input mechanism.
 
 ## Current execution plan
 
-Follow the [implementation plan](IMPLEMENTATION_PLAN.md) for the next work: establish a build baseline, make input reliable, connect concepts, then validate the flight experience. The [status report](reports/project-status.html) documents the implementation gaps behind that order. The original phases below remain design references rather than a completion checklist.
+Follow the [implementation plan](IMPLEMENTATION_PLAN.md) for the next work: build and input/concept integration now have local evidence; the next gate is physical-device and new-user flight validation. The [status report](reports/project-status.html) records current evidence. The sphere remains the baseline, with a hallway setting for matched comparison using the [pilot protocol](docs/PILOT_PROTOCOL.md). No layout winner has been selected. The original phases below remain design references rather than a completion checklist.
 
 ## The Roadmap
 

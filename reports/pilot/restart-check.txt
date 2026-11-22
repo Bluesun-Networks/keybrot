@@ -1,0 +1,11 @@
+21 November 2026 — dedicated Android 15 emulator
+1. Ran conceptsDeletionLearningAndErasureReachTheActualEditor independently: PASS.
+2. Read on-disk synthetic word_frequencies: {"there":1}; bigram_data: {}.
+3. Opened settings and tapped Erase learned words.
+4. After SharedPreferences asynchronous disk write, both learned keys were absent; generation advanced from 4 to 5.
+5. Force-stopped the application, relaunched debug host and selected Keybrot again.
+6. Focused Plain; used Space; host field contained only spaces.
+7. Read saved preferences after the restarted service persisted: word_frequencies {} and bigram_data {}. Both asserted empty.
+Result: old learning did not return after restart and a new persistence operation.
+
+Test-harness finding: a direct instrumentation restart while Keybrot was already selected could retain an old IME connection, leaving controls absent. The harness now switches through another installed IME before rebinding Keybrot, and enables cross-window accessibility before every journey. Two initial direct attempts failed before this fix; the final direct run passed. Fresh Gradle-installed journeys had already passed.

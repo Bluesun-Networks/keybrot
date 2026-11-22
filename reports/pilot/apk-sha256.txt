@@ -1,0 +1,1 @@
+e936ef31acdb3a419818d9a4a192a7d8a55e2436df864f1ab702d381119bc54a  app-debug.apk

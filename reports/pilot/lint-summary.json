@@ -1,0 +1,12 @@
+{
+  "errors": 0,
+  "warnings": 45,
+  "issues": {
+    "RedundantLabel": 1,
+    "GradleDependency": 8,
+    "ObsoleteSdkInt": 1,
+    "UnusedResources": 21,
+    "ViewConstructor": 1,
+    "SetTextI18n": 13
+  }
+}
