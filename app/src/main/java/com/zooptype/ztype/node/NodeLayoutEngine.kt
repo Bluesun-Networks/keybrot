@@ -1,7 +1,7 @@
 package com.zooptype.ztype.node
 
 import com.zooptype.ztype.trie.NodeType
-import com.zooptype.ztype.trie.TrieNode
+import com.zooptype.ztype.input.RenderChoice
 import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.cos
@@ -45,7 +45,7 @@ class NodeLayoutEngine {
      * @return List of positioned SphereNodes ready for rendering
      */
     fun layoutOnSphere(
-        trieNodes: List<TrieNode>,
+        trieNodes: List<RenderChoice>,
         sphereRadius: Float,
         zoomProgress: Float
     ): List<SphereNode> {
@@ -74,7 +74,7 @@ class NodeLayoutEngine {
             val node = SphereNode(
                 displayChar = trieNode.displayChar(),
                 displayString = trieNode.displayString(),
-                trieKey = trieNode.char?.toString() ?: trieNode.conceptLabel ?: "",
+                trieKey = trieNode.key,
                 type = trieNode.type,
                 worldX = worldX,
                 worldY = worldY,
@@ -133,7 +133,7 @@ class NodeLayoutEngine {
     /**
      * Calculate node scale based on type and zoom progress.
      */
-    private fun calculateNodeScale(node: TrieNode, zoomProgress: Float): Float {
+    private fun calculateNodeScale(node: RenderChoice, zoomProgress: Float): Float {
         val baseScale = when (node.type) {
             NodeType.CONCEPT -> 1.2f  // Concepts slightly larger
             NodeType.END_OF_WORD -> 1.1f  // EOW slightly emphasized
@@ -149,7 +149,7 @@ class NodeLayoutEngine {
      * Default: Cyber-Luminescent theme colors.
      * (ThemeEngine overrides these later)
      */
-    private fun applyNodeColor(node: SphereNode, trieNode: TrieNode) {
+    private fun applyNodeColor(node: SphereNode, trieNode: RenderChoice) {
         when (trieNode.type) {
             NodeType.ALPHABET -> {
                 // Neon cyan

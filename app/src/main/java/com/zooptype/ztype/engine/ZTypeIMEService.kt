@@ -1,307 +1,222 @@
 package com.zooptype.ztype.engine
 
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.*
 import com.zooptype.ztype.debug.DebugOverlay
 import com.zooptype.ztype.gesture.GestureProcessor
 import com.zooptype.ztype.haptics.HapticEngine
+import com.zooptype.ztype.input.InputController
+import com.zooptype.ztype.input.InputController.Action
 import com.zooptype.ztype.node.NodeLayoutEngine
 import com.zooptype.ztype.persistence.UserDataRepository
 import com.zooptype.ztype.physics.DivePhysics
 import com.zooptype.ztype.theme.Theme
 import com.zooptype.ztype.theme.ThemeEngine
 import com.zooptype.ztype.trie.HybridTrie
-import com.zooptype.ztype.trie.TrieNavigator
 
-/**
- * Keybrot Input Method Service.
- *
- * The core entry point. This is an Android IME that renders a transparent
- * OpenGL ES 3.0 surface over the application, presenting an interactive
- * 3D sphere of alphanumeric and conceptual nodes.
- *
- * Architecture:
- * - GLSurfaceView handles touch → GestureProcessor → DivePhysics
- * - Renderer reads physics state + trie state each frame
- * - Renderer does hit-testing (which node is camera facing?) → notifies GestureProcessor
- * - GestureProcessor notifies IMEService → commits text
- * - Persistence saves/loads user frequency data on session boundaries
- */
+/** Main-thread editor/controller; GL thread owns all physics, gestures and rendering. */
 class ZTypeIMEService : InputMethodService() {
-
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var controller: InputController
+    private lateinit var trie: HybridTrie
+    private lateinit var repo: UserDataRepository
     private lateinit var glView: ZTypeGLSurfaceView
     private lateinit var renderer: ZTypeRenderer
-    private lateinit var hybridTrie: HybridTrie
-    private lateinit var trieNavigator: TrieNavigator
-    private lateinit var divePhysics: DivePhysics
-    private lateinit var gestureProcessor: GestureProcessor
-    private lateinit var hapticEngine: HapticEngine
-    private lateinit var nodeLayoutEngine: NodeLayoutEngine
-    private lateinit var debugOverlay: DebugOverlay
-    private lateinit var themeEngine: ThemeEngine
-    private lateinit var userDataRepo: UserDataRepository
-
-    // Current composing text buffer
-    private var composingText = StringBuilder()
-
-    // Previously committed word (for bigram recording)
-    private var previousWord: String? = null
+    private lateinit var physics: DivePhysics
+    private lateinit var gestures: GestureProcessor
+    private lateinit var haptics: HapticEngine
+    private lateinit var debug: DebugOverlay
+    private lateinit var themes: ThemeEngine
+    private lateinit var status: TextView
+    private lateinit var candidates: LinearLayout
+    private lateinit var keys: LinearLayout
+    private var literal = false
+    private var symbols = false
+    private var uppercase = false
+    private var editorInfo: EditorInfo? = null
 
     override fun onCreate() {
         super.onCreate()
-
-        // Initialize persistence
-        userDataRepo = UserDataRepository(this)
-
-        // Initialize the Hybrid Trie with dictionary
-        hybridTrie = HybridTrie()
-        hybridTrie.loadDefaultDictionary(this)
-
-        // Load user learning data from persistence
-        if (userDataRepo.getAdaptiveLearning()) {
-            hybridTrie.importUserData(userDataRepo.loadWordFrequencies())
-            hybridTrie.importBigramData(userDataRepo.loadBigramData())
-        }
-
-        // Initialize subsystems
-        trieNavigator = TrieNavigator(hybridTrie)
-        trieNavigator.maxVisibleNodes = userDataRepo.getMaxVisibleNodes()
-
-        hapticEngine = HapticEngine(this).apply {
-            isEnabled = userDataRepo.getHapticsEnabled()
-            intensity = userDataRepo.getHapticIntensity()
-        }
-
-        divePhysics = DivePhysics()
-        debugOverlay = DebugOverlay()
-        nodeLayoutEngine = NodeLayoutEngine()
-
-        themeEngine = ThemeEngine().apply {
-            currentTheme = try {
-                Theme.valueOf(userDataRepo.getThemeName())
-            } catch (e: Exception) {
-                Theme.CYBER_LUMINESCENT
+        repo = UserDataRepository(this)
+        trie = HybridTrie().also { it.loadDefaultDictionary(this) }
+        haptics = HapticEngine(this)
+        controller = InputController(trie, object : InputController.Editor {
+            override fun compose(text: String) = currentInputConnection?.setComposingText(text, 1) ?: false
+            override fun commit(text: String) = currentInputConnection?.commitText(text, 1) ?: false
+            override fun finish() { currentInputConnection?.finishComposingText() }
+            override fun deletePrevious() {
+                val ic = currentInputConnection ?: return
+                if (!ic.getSelectedText(0).isNullOrEmpty()) { ic.commitText("", 1); return }
+                val before = ic.getTextBeforeCursor(4096, 0)?.toString() ?: return
+                if (before.isEmpty()) return
+                val iterator = android.icu.text.BreakIterator.getCharacterInstance()
+                iterator.setText(before)
+                val start = iterator.preceding(before.length)
+                if (start >= 0) ic.deleteSurroundingText(before.length - start, 0)
             }
-        }
+            override fun enter() {
+                val info = editorInfo
+                val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+                val noAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+                if (!noAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                    currentInputConnection?.performEditorAction(action)
+                } else currentInputConnection?.commitText("\n", 1)
+            }
+        })
     }
 
     override fun onCreateInputView(): View {
-        // Force transparency on the IME window
-        applyTransparency()
+        window?.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        physics = DivePhysics()
+        debug = DebugOverlay()
+        themes = ThemeEngine()
+        renderer = ZTypeRenderer(this, physics, NodeLayoutEngine(), debug)
+        gestures = GestureProcessor(physics) { action, token ->
+            main.post {
+                val resolved = if (action is Action.Accept && action.word.isEmpty()) {
+                    Action.Accept(controller.snapshot().predictions.firstOrNull() ?: "")
+                } else action
+                dispatch(resolved, token)
+            }
+        }
+        renderer.gestureProcessor = gestures
+        renderer.themeEngine = themes
+        glView = ZTypeGLSurfaceView(this, renderer, gestures)
 
-        // Create the renderer with all subsystems
-        renderer = ZTypeRenderer(
-            context = this,
-            trieNavigator = trieNavigator,
-            divePhysics = divePhysics,
-            nodeLayoutEngine = nodeLayoutEngine,
-            debugOverlay = debugOverlay
-        )
-
-        // Create the gesture processor that bridges touch → physics → trie
-        gestureProcessor = GestureProcessor(
-            divePhysics = divePhysics,
-            trieNavigator = trieNavigator,
-            hapticEngine = hapticEngine,
-            onLetterSelected = { char -> onNodeSelected(char) },
-            onWordAccepted = { acceptCurrentWord() },
-            onReset = { resetInput() }
-        )
-
-        // Wire the renderer to the gesture processor for hit-test notifications
-        renderer.gestureProcessor = gestureProcessor
-        renderer.themeEngine = themeEngine
-        renderer.hapticEngine = hapticEngine
-
-        // Create the OpenGL surface view
-        glView = ZTypeGLSurfaceView(this, renderer, gestureProcessor)
-
-        return glView
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val nav = insets.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            view.setPadding(nav.left, 0, nav.right, nav.bottom)
+            insets
+        }
+        val chrome = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(17, 27, 42))
+        }
+        status = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 14f; setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        chrome.addView(status)
+        candidates = LinearLayout(this)
+        chrome.addView(HorizontalScrollView(this).apply { addView(candidates) })
+        var controls = LinearLayout(this)
+        chrome.addView(controls)
+        var controlCount = 0
+        fun control(label: String, run: () -> Unit) {
+            if (controlCount == 5) { controls = LinearLayout(this); chrome.addView(controls) }
+            controls.addView(button(label, run), LinearLayout.LayoutParams(0, dp(48), 1f))
+            controlCount++
+        }
+        control("Keep") { dispatch(Action.Commit) }
+        control("Space") { dispatch(Action.Space) }
+        control("Undo") { dispatch(Action.Undo) }
+        control("Clear") { dispatch(Action.Clear) }
+        control("More") { dispatch(Action.More) }
+        control("ABC / Flight") { literal = !literal; renderKeys() }
+        control("123 / abc") { symbols = !symbols; literal = true; renderKeys() }
+        control("Shift") { uppercase = !uppercase; renderKeys() }
+        control("Enter") { dispatch(Action.Enter) }
+        control("Keyboard") { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
+        root.addView(chrome)
+        root.addView(glView, LinearLayout.LayoutParams(-1, dp(220)))
+        keys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(17,27,42)) }
+        root.addView(keys)
+        renderKeys()
+        return root
     }
 
-    /**
-     * CRITICAL: Force true transparency on the IME window.
-     * Without this, the OpenGL surface renders on an opaque background.
-     */
-    private fun applyTransparency() {
-        window?.window?.let { w ->
-            w.setBackgroundDrawableResource(android.R.color.transparent)
+    private fun button(label: String, run: () -> Unit) = Button(this).apply {
+        text = label; contentDescription = label; isAllCaps = false
+        minWidth = dp(48); minimumWidth = dp(48); textSize = 13f
+        setPadding(dp(4), 0, dp(4), 0)
+        setTextColor(Color.WHITE)
+        setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35,54,72)))
+        setOnClickListener { run() }
+    }
 
-            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-
-            // Allow transparent rendering
-            w.setDimAmount(0f)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                w.setDecorFitsSystemWindows(false)
+    private fun renderKeys() {
+        keys.removeAllViews()
+        glView.visibility = if (literal) View.GONE else View.VISIBLE
+        keys.visibility = if (literal) View.VISIBLE else View.GONE
+        if (!literal) return
+        val rows = if (symbols) listOf("1234567890", ".,!?@#'\"-", ":;/()_+=") else listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        rows.forEach { chars ->
+            val row = LinearLayout(this)
+            chars.forEach { c ->
+                val text = if (uppercase && !symbols) c.uppercase() else c.toString()
+                row.addView(button(text) { dispatch(Action.Text(text)) }, LinearLayout.LayoutParams(0, dp(48), 1f))
             }
-
-            // Force translucent attributes
-            val params = w.attributes
-            params.format = android.graphics.PixelFormat.TRANSLUCENT
-            w.attributes = params
+            keys.addView(row)
         }
+    }
+
+    private fun dispatch(action: Action, token: Long = controller.snapshot().revision) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        currentInputConnection?.beginBatchEdit()
+        try {
+            if (controller.dispatch(action, token)) {
+                haptics.onNodeSelected()
+                publish()
+            }
+        } finally { currentInputConnection?.endBatchEdit() }
+    }
+
+    private fun publish() {
+        if (!::glView.isInitialized) return
+        val snapshot = controller.snapshot()
+        status.text = if (snapshot.prefix.isEmpty()) "Steer and hold • Swipe up: accept • Down: undo" else "Typing: ${snapshot.prefix} • Keep = exact text"
+        candidates.removeAllViews()
+        snapshot.predictions.forEach { word -> candidates.addView(button("Accept $word") { dispatch(Action.Accept(word)) }) }
+        if (snapshot.predictions.isEmpty()) candidates.addView(TextView(this).apply { text = "Choices ${snapshot.page + 1}/${snapshot.pages} • More shows other letters"; setTextColor(Color.LTGRAY) })
+        glView.inputRevision = snapshot.revision
+        glView.queueEvent {
+            gestures.cancel()
+            physics.reset()
+            renderer.snapshot = snapshot
+            renderer.setActive(snapshot.active)
+        }
+    }
+
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        editorInfo = info
+        controller.start()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        editorInfo = info
+        controller.start()
+        controller.density = repo.getMaxVisibleNodes()
+        haptics.isEnabled = repo.getHapticsEnabled()
+        haptics.intensity = repo.getHapticIntensity()
+        glView.onResume()
+        val theme = runCatching { Theme.valueOf(repo.getThemeName()) }.getOrDefault(Theme.CYBER_LUMINESCENT)
+        val showDebug = repo.getDebugOverlay()
+        glView.queueEvent { physics.fullReset(); themes.currentTheme = theme; debug.setEnabled(showDebug) }
+        publish()
+    }
 
-        // Reload settings (user may have changed them)
-        reloadSettings()
-
-        // Reset state for new input session
-        composingText.clear()
-        previousWord = null
-        trieNavigator.fullReset()
-        divePhysics.fullReset()
-
-        // Inform renderer that we're active
-        renderer.setActive(true)
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (controller.snapshot().prefix.isNotEmpty() && (newSelStart != newSelEnd || (candidatesEnd >= 0 && newSelEnd != candidatesEnd))) {
+            controller.cursorMoved(); publish()
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        controller.stop(); publish()
+        if (::glView.isInitialized) glView.onPause()
         super.onFinishInputView(finishingInput)
-        renderer.setActive(false)
-
-        // Persist user learning data
-        if (userDataRepo.getAdaptiveLearning()) {
-            userDataRepo.saveWordFrequencies(hybridTrie.exportUserData())
-            userDataRepo.saveBigramData(hybridTrie.exportBigramData())
-        }
     }
 
-    /**
-     * Reload settings from SharedPreferences.
-     */
-    private fun reloadSettings() {
-        trieNavigator.maxVisibleNodes = userDataRepo.getMaxVisibleNodes()
-        hapticEngine.isEnabled = userDataRepo.getHapticsEnabled()
-        hapticEngine.intensity = userDataRepo.getHapticIntensity()
-        debugOverlay.setEnabled(userDataRepo.getDebugOverlay())
-
-        themeEngine.currentTheme = try {
-            Theme.valueOf(userDataRepo.getThemeName())
-        } catch (e: Exception) {
-            Theme.CYBER_LUMINESCENT
-        }
-    }
-
-    /**
-     * Called when a node (letter/concept) is selected via the dive mechanic.
-     * Updates the composing text and sends it to the input connection.
-     */
-    private fun onNodeSelected(char: Char) {
-        composingText.append(char)
-
-        // Update the composing text in the target app
-        currentInputConnection?.setComposingText(composingText, 1)
-
-        // Advance the trie navigator to show next predictions
-        trieNavigator.advance(char)
-
-        // Check for auto-commit on End-of-Word
-        if (trieNavigator.isEndOfWord()) {
-            val word = trieNavigator.getCurrentWord()
-            if (word != null) {
-                autoCommitWord(word)
-                return
-            }
-        }
-
-        // Haptic feedback for selection
-        hapticEngine.onNodeSelected()
-    }
-
-    /**
-     * Auto-commit when an End-of-Word node is reached during diving.
-     */
-    private fun autoCommitWord(word: String) {
-        currentInputConnection?.let { ic ->
-            ic.commitText("$word ", 1)
-        }
-
-        // Record bigram
-        previousWord?.let { prev ->
-            hybridTrie.recordBigram(prev, word)
-        }
-        previousWord = word
-
-        // Boost frequency
-        hybridTrie.boostFrequency(word)
-
-        // Reset for next word
-        composingText.clear()
-        trieNavigator.reset(word)
-        divePhysics.reset()
-
-        hapticEngine.onWordCommitted()
-    }
-
-    /**
-     * Swipe-up: Accept the current composing text (or top prediction) and commit.
-     */
-    private fun acceptCurrentWord() {
-        val textToCommit = if (composingText.isNotEmpty()) {
-            // Check if there's a better prediction to auto-complete
-            val topPrediction = trieNavigator.getTopPrediction()
-            if (topPrediction != null && topPrediction.startsWith(composingText.toString())) {
-                topPrediction
-            } else {
-                composingText.toString()
-            }
-        } else {
-            return
-        }
-
-        currentInputConnection?.let { ic ->
-            ic.commitText("$textToCommit ", 1)
-        }
-
-        // Record bigram
-        previousWord?.let { prev ->
-            hybridTrie.recordBigram(prev, textToCommit)
-        }
-        previousWord = textToCommit
-
-        // Boost frequency for this word in the trie
-        hybridTrie.boostFrequency(textToCommit)
-
-        // Reset for next word
-        composingText.clear()
-        trieNavigator.reset(textToCommit)
-        divePhysics.reset()
-
-        hapticEngine.onWordCommitted()
-    }
-
-    /**
-     * Swipe-down: Reset/backspace the current input state.
-     */
-    private fun resetInput() {
-        if (composingText.isNotEmpty()) {
-            composingText.clear()
-            currentInputConnection?.setComposingText("", 0)
-            trieNavigator.reset()
-            divePhysics.reset()
-            hapticEngine.onReset()
-        } else {
-            // If already empty, send a backspace to delete previous character
-            currentInputConnection?.deleteSurroundingText(1, 0)
-            hapticEngine.onReset()
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        hapticEngine.release()
-
-        // Final persistence save
-        if (userDataRepo.getAdaptiveLearning()) {
-            userDataRepo.saveWordFrequencies(hybridTrie.exportUserData())
-            userDataRepo.saveBigramData(hybridTrie.exportBigramData())
-        }
-    }
+    override fun onFinishInput() { controller.stop(); publish(); super.onFinishInput() }
+    override fun onDestroy() { haptics.release(); main.removeCallbacksAndMessages(null); super.onDestroy() }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

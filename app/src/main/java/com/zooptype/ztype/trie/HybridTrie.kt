@@ -77,38 +77,30 @@ class HybridTrie {
      * Get predictions for a given prefix.
      * Returns the top N children sorted by frequency (including user boosts).
      */
-    fun getPredictions(prefix: String, maxResults: Int = 26, previousWord: String? = null): List<TrieNode> {
-        val node = findNode(prefix) ?: return getTopRootChildren(maxResults)
-
-        return node.children.values
-            .sortedByDescending { child ->
-                // Rank a next-letter branch by the words reachable through it.
-                val baseFreq = child.subtreeFrequency()
-                val boost = if (child.word != null) {
-                    userFrequencyBoosts[child.word] ?: 0
-                } else {
-                    0
-                }
-                // Bigram boost
-                val bigramBoost = if (previousWord != null && child.word != null) {
-                    bigramCounts[previousWord]?.get(child.word) ?: 0
-                } else {
-                    0
-                }
-                baseFreq + boost * 10 + bigramBoost * 5
-            }
-            .take(maxResults)
+    fun getPredictions(prefix: String, maxResults: Int = 26, previousWord: String? = null, personalize: Boolean = true): List<TrieNode> {
+        val node = findNode(prefix) ?: return emptyList()
+        fun score(node: TrieNode): Int = (node.word?.let { wordScore(it, node.frequency, previousWord, personalize) }
+            ?: node.frequency) + node.children.values.sumOf { score(it) }
+        return node.children.values.sortedWith(compareByDescending<TrieNode> { score(it) }
+            .thenBy { it.char?.toString() ?: it.conceptLabel ?: "" }).take(maxResults)
     }
 
-    /**
-     * Get predictions at root level (initial sphere).
-     * Returns A-Z sorted by frequency of words starting with each letter.
-     */
-    fun getTopRootChildren(maxResults: Int = 26): List<TrieNode> {
-        return root.children.values
-            .sortedByDescending { it.subtreeFrequency() }
-            .take(maxResults)
+    fun getTopRootChildren(maxResults: Int = 26): List<TrieNode> = getPredictions("", maxResults)
+
+    /** Complete traversal before ranking; one score for word completions and letter branches. */
+    fun getCompletions(prefix: String, limit: Int = 3, previousWord: String? = null, personalize: Boolean = true): List<String> {
+        val node = findNode(prefix) ?: return emptyList()
+        return node.getReachableWords(prefix, Int.MAX_VALUE).sortedWith(
+            compareByDescending<Pair<String, Int>> { wordScore(it.first, it.second, previousWord, personalize) }
+                .thenBy { it.first }
+        ).take(limit).map { it.first }
     }
+
+    private fun wordScore(word: String, base: Int, previous: String?, personalize: Boolean): Int =
+        base + if (personalize) (userFrequencyBoosts[word] ?: 0) * 10 +
+            (bigramCounts[previous]?.get(word) ?: 0) * 5 else 0
+
+    fun clearLearning() { userFrequencyBoosts.clear(); bigramCounts.clear() }
 
     /**
      * Find the node at the end of a prefix path.

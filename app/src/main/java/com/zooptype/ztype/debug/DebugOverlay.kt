@@ -6,7 +6,7 @@ import com.zooptype.ztype.BuildConfig
 import com.zooptype.ztype.engine.SDFFontAtlas
 import com.zooptype.ztype.engine.NodeMesh
 import com.zooptype.ztype.physics.DivePhysics
-import com.zooptype.ztype.trie.TrieNavigator
+import com.zooptype.ztype.input.InputSnapshot
 
 /**
  * DebugOverlay: Always-on debug HUD for development.
@@ -47,7 +47,7 @@ class DebugOverlay {
         fps: Float,
         deltaTime: Float,
         divePhysics: DivePhysics,
-        trieNavigator: TrieNavigator,
+        snapshot: InputSnapshot,
         viewportWidth: Int,
         viewportHeight: Int
     ) {
@@ -123,9 +123,9 @@ class DebugOverlay {
         y -= lineHeight
 
         // Trie state
-        val prefix = trieNavigator.getCurrentPrefix()
-        val depth = trieNavigator.getDepth()
-        val nodeCount = trieNavigator.getCurrentNodes().size
+        val prefix = snapshot.prefix
+        val depth = snapshot.prefix.length
+        val nodeCount = snapshot.nodes.size
         drawString(
             "trie: \"$prefix\" d=$depth nodes=$nodeCount",
             leftMargin, y, charWidth, lineHeight,
@@ -134,7 +134,7 @@ class DebugOverlay {
         y -= lineHeight
 
         // Top prediction
-        val topPred = trieNavigator.getTopPrediction() ?: "(none)"
+        val topPred = snapshot.predictions.firstOrNull() ?: "(none)"
         drawString("pred: $topPred", leftMargin, y, charWidth, lineHeight)
         y -= lineHeight
 

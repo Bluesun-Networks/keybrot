@@ -237,6 +237,7 @@ class DivePhysics {
             focusedNodeIndex = index
             lingerTime = 0f
             magnetism = 0f
+            zoomProgress = 0f
         }
     }
 
@@ -275,6 +276,7 @@ class DivePhysics {
      */
     fun fullReset() {
         reset()
+        isTouching = false
         cameraTheta = 0f
         cameraPhi = Math.PI.toFloat() / 2f
         velocityX = 0f

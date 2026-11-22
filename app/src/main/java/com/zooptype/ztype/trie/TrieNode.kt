@@ -89,7 +89,6 @@ data class TrieNode(
     }
 
     private fun collectWords(prefix: String, results: MutableList<Pair<String, Int>>, maxResults: Int) {
-        if (results.size >= maxResults * 2) return // Collect extra, then sort + trim
 
         if (type == NodeType.END_OF_WORD && word != null) {
             results.add(word!! to frequency)

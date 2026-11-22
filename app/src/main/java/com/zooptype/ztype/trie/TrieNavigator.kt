@@ -77,16 +77,14 @@ class TrieNavigator(private val trie: HybridTrie) {
      * Get the top prediction (most likely word from current position).
      */
     fun getTopPrediction(): String? {
-        val words = currentNode.getReachableWords(currentPrefix.toString(), 1)
-        return words.firstOrNull()?.first
+        return trie.getCompletions(currentPrefix.toString(), 1, previousWord).firstOrNull()
     }
 
     /**
      * Get the top N word predictions from the current position.
      */
     fun getTopPredictions(n: Int = 5): List<String> {
-        return currentNode.getReachableWords(currentPrefix.toString(), n)
-            .map { it.first }
+        return trie.getCompletions(currentPrefix.toString(), n, previousWord)
     }
 
     /**
@@ -124,10 +122,6 @@ class TrieNavigator(private val trie: HybridTrie) {
      */
     fun reset(completedWord: String? = null) {
         if (completedWord != null) {
-            // Record bigram
-            previousWord?.let { prev ->
-                trie.recordBigram(prev, completedWord)
-            }
             previousWord = completedWord
         }
         currentNode = trie.root

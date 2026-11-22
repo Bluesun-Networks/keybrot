@@ -12,7 +12,8 @@ import com.zooptype.ztype.node.NodeLayoutEngine
 import com.zooptype.ztype.node.SphereNode
 import com.zooptype.ztype.physics.DivePhysics
 import com.zooptype.ztype.theme.ThemeEngine
-import com.zooptype.ztype.trie.TrieNavigator
+import com.zooptype.ztype.input.InputSnapshot
+import android.os.SystemClock
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.sqrt
@@ -33,7 +34,6 @@ import kotlin.math.sqrt
  */
 class ZTypeRenderer(
     private val context: Context,
-    private val trieNavigator: TrieNavigator,
     private val divePhysics: DivePhysics,
     private val nodeLayoutEngine: NodeLayoutEngine,
     private val debugOverlay: DebugOverlay
@@ -43,6 +43,8 @@ class ZTypeRenderer(
     var gestureProcessor: GestureProcessor? = null
     var themeEngine: ThemeEngine? = null
     var hapticEngine: HapticEngine? = null
+
+    var snapshot = InputSnapshot() // GL-thread owned; published through queueEvent.
 
     // Matrices
     private val projectionMatrix = FloatArray(16)
@@ -146,7 +148,7 @@ class ZTypeRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
 
         // --- NODE LAYOUT ---
-        val trieNodes = trieNavigator.getCurrentNodes()
+        val trieNodes = snapshot.nodes
         val layoutNodes = nodeLayoutEngine.layoutOnSphere(
             trieNodes,
             divePhysics.getCurrentSphereRadius(),
@@ -180,11 +182,7 @@ class ZTypeRenderer(
             nodeLayoutEngine.triggerMandelbrotSpawn(
                 selectedNode.worldX, selectedNode.worldY, selectedNode.worldZ
             )
-            // Notify gesture processor of selection
-            val char = selectedNode.displayChar
-            if (char != ' ') {
-                gestureProcessor?.notifyNodeSelected(char)
-            }
+            gestureProcessor?.select(selectedNode.trieKey, snapshot.revision, SystemClock.uptimeMillis())
             // Reset zoom for next selection
             divePhysics.reset()
         }
@@ -199,7 +197,7 @@ class ZTypeRenderer(
 
         // --- COMPOSING TEXT OVERLAY ---
         composingOverlay.render(
-            trieNavigator = trieNavigator,
+            snapshot = snapshot,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
             themeColors = themeEngine?.getColors()
@@ -211,13 +209,11 @@ class ZTypeRenderer(
             fps = currentFps,
             deltaTime = deltaTime,
             divePhysics = divePhysics,
-            trieNavigator = trieNavigator,
+            snapshot = snapshot,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight
         )
 
-        // --- POLL PENDING SELECTIONS ---
-        gestureProcessor?.pollPendingSelection()
 
         // --- ENGINE HUM ---
         hapticEngine?.updateEngineHum(divePhysics.getSpeed())

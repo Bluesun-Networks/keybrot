@@ -20,6 +20,8 @@ class ZTypeGLSurfaceView(
     private val gestureProcessor: GestureProcessor
 ) : GLSurfaceView(context) {
 
+    var inputRevision = 0L // UI-thread token captured before queuing touch events.
+
     init {
         // Request OpenGL ES 3.0
         setEGLContextClientVersion(3)
@@ -40,13 +42,21 @@ class ZTypeGLSurfaceView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // Delegate all touch events to the gesture processor
-        gestureProcessor.onTouchEvent(event)
+        val action = event.actionMasked
+        val x = event.x
+        val y = event.y
+        val time = event.eventTime
+        val revision = inputRevision
+        queueEvent { gestureProcessor.touch(action, x, y, time, revision) }
+        if (action == MotionEvent.ACTION_UP) performClick()
         return true
     }
 
+    override fun performClick(): Boolean { super.performClick(); return true }
+
     override fun onDetachedFromWindow() {
+        // GLSurfaceView releases its EGL context and all GL resources on detach.
+        // Calling GL deletion on the UI thread has no owning context.
         super.onDetachedFromWindow()
-        renderer.onDestroy()
     }
 }

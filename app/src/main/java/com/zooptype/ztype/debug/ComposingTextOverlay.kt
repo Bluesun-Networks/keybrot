@@ -5,7 +5,7 @@ import android.opengl.Matrix
 import com.zooptype.ztype.engine.NodeMesh
 import com.zooptype.ztype.engine.SDFFontAtlas
 import com.zooptype.ztype.theme.ThemeColors
-import com.zooptype.ztype.trie.TrieNavigator
+import com.zooptype.ztype.input.InputSnapshot
 
 /**
  * ComposingTextOverlay: Renders the current composing text and top predictions
@@ -46,12 +46,12 @@ class ComposingTextOverlay {
     }
 
     fun render(
-        trieNavigator: TrieNavigator,
+        snapshot: InputSnapshot,
         viewportWidth: Int,
         viewportHeight: Int,
         themeColors: ThemeColors?
     ) {
-        val prefix = trieNavigator.getCurrentPrefix()
+        val prefix = snapshot.prefix
         if (prefix.isEmpty()) return // Nothing to show at root
 
         // Set up orthographic projection
@@ -65,7 +65,7 @@ class ComposingTextOverlay {
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glUseProgram(shaderProgram)
 
-        val predictions = trieNavigator.getTopPredictions(maxPredictions)
+        val predictions = snapshot.predictions.take(maxPredictions)
         val topPrediction = predictions.firstOrNull()
 
         // Calculate total width for centering
