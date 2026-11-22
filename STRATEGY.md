@@ -8,6 +8,10 @@ A "Super Cool," "Flashy," and "Insanely Powerful" single-finger input mechanism.
 2. **Hallway over Sphere:** A rotational sphere layout feels like a menu. The "Mandelbrot" vision requires forward-motion (depth) — an infinite hallway.
 3. **Transparency as Primary Requirement:** OS-level transparency on Android is brittle and must be treated as a primary technical requirement from day one.
 
+## Current execution plan
+
+Follow the [implementation plan](IMPLEMENTATION_PLAN.md) for the next work: establish a build baseline, make input reliable, connect concepts, then validate the flight experience. The [status report](reports/project-status.html) documents the implementation gaps behind that order. The original phases below remain design references rather than a completion checklist.
+
 ## The Roadmap
 
 ### Phase 1: The Engine ([01_foundation_engine.md](./01_foundation_engine.md))

@@ -4,6 +4,14 @@
 
 Instead of tapping flat keys, you **steer** through a transparent 3D sphere of nodes using single-finger gestures. Letters rush toward you. Words form as you dive deeper. Concepts branch into emoji galaxies. It feels like flying.
 
+## Project status and next steps
+
+The current implementation is an experimental prototype. The interaction described below is the intended experience; word completion and concept input still have known integration gaps.
+
+- [Visual project status report](reports/project-status.html) — source-backed assessment from 8 November 2026.
+- [Implementation plan](IMPLEMENTATION_PLAN.md) — priorities, milestones, and acceptance checks, added 21 November 2026.
+- [Reproducible dictionary audit](reports/audit.py) and [saved results](reports/audit.json).
+
 ## How It Works
 
 1. **The Sphere** — When you open the keyboard, you see a transparent sphere with letters (A-Z) distributed equidistantly on its surface.
