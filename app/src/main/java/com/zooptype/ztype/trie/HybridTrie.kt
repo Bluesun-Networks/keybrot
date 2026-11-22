@@ -272,7 +272,7 @@ class HybridTrie {
     /**
      * Export bigram data for persistence.
      */
-    fun exportBigramData(): Map<String, Map<String, Int>> = HashMap(bigramCounts)
+    fun exportBigramData(): Map<String, Map<String, Int>> = bigramCounts.mapValues { HashMap(it.value) }
 
     /**
      * Import bigram data from persistence.

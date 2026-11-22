@@ -44,10 +44,12 @@ class NodeLayoutEngine {
      * @param zoomProgress Current zoom level (0..1)
      * @return List of positioned SphereNodes ready for rendering
      */
-    fun layoutOnSphere(
+    fun layoutNodes(
         trieNodes: List<RenderChoice>,
         sphereRadius: Float,
-        zoomProgress: Float
+        zoomProgress: Float,
+        hallway: Boolean = false,
+        reducedMotion: Boolean = false
     ): List<SphereNode> {
         val n = trieNodes.size
         if (n == 0) return emptyList()
@@ -66,9 +68,19 @@ class NodeLayoutEngine {
             val z = sin(theta) * radiusAtY
 
             // Scale to sphere radius
-            val worldX = x * sphereRadius
-            val worldY = y * sphereRadius
-            val worldZ = z * sphereRadius
+            var worldX = x * sphereRadius
+            var worldY = y * sphereRadius
+            var worldZ = z * sphereRadius
+            if (hallway) {
+                // A forward-facing field along the initial camera's +X direction.
+                // Reuse the same choices, physics and action semantics as the sphere.
+                val ring = if (i == 0) 0 else (i - 1) / 8 + 1
+                val angle = ((i - 1).coerceAtLeast(0) % 8) * (2f * PI.toFloat() / 8f)
+                val radius = ring * 0.48f
+                worldX = sphereRadius * 1.25f + ring * 0.18f
+                worldY = sin(angle) * radius
+                worldZ = cos(angle) * radius
+            }
 
             // Create the visual node
             val node = SphereNode(
@@ -88,7 +100,7 @@ class NodeLayoutEngine {
             applyNodeColor(node, trieNode)
 
             // Apply spawn animation if active
-            if (isSpawning && spawnTimer < spawnDuration) {
+            if (!reducedMotion && isSpawning && spawnTimer < spawnDuration) {
                 val t = (spawnTimer / spawnDuration).coerceIn(0f, 1f)
                 val easeT = easeOutBack(t)
 
@@ -141,7 +153,7 @@ class NodeLayoutEngine {
         }
 
         // Nodes grow slightly as zoom increases (approaching them)
-        return baseScale * (1f + zoomProgress * 0.2f)
+        return 0.35f * baseScale * (1f + zoomProgress * 0.2f)
     }
 
     /**

@@ -83,4 +83,61 @@ class InputControllerTest {
         assertFalse(c.dispatch(Action.Commit)); assertFalse(c.dispatch(Action.Text("l")))
         assertEquals(s, c.snapshot())
     }
+
+    @Test fun `concept preserves full emoji and appends to accepted word once`() {
+        val t = trie().apply { insertConceptSuite("food", listOf(com.zooptype.ztype.trie.ConceptNode("pizza", "🍕", "Pizza", 10))) }
+        val e = Editor(); val c = InputController(t, e); c.start()
+        c.dispatch(Action.Text("food")); c.dispatch(Action.Commit)
+        assertEquals("food", e.committed)
+        c.dispatch(Action.Concept("concept:pizza"))
+        assertEquals("food 🍕", e.committed)
+        assertFalse(c.dispatch(Action.Concept("concept:pizza")))
+        c.dispatch(Action.Space); c.dispatch(Action.Text("hello")); c.dispatch(Action.Commit)
+        assertEquals("food 🍕 hello", e.committed)
+    }
+
+    @Test fun `space before concept is not duplicated and sequences stay intact`() {
+        val emoji = "👨‍👩‍👧‍👦"
+        val t = trie().apply { insertConceptSuite("family", listOf(com.zooptype.ztype.trie.ConceptNode("family", emoji, "Family", 10))) }
+        val e = Editor(); val c = InputController(t, e); c.start()
+        c.dispatch(Action.Text("family")); c.dispatch(Action.Space); c.dispatch(Action.Concept("concept:family"))
+        assertEquals("family $emoji", e.committed)
+    }
+
+    @Test fun `one committed word pair records exactly one transition`() {
+        val t = trie(); val c = InputController(t, Editor()); c.start()
+        c.dispatch(Action.Text("hello")); c.dispatch(Action.Space)
+        c.dispatch(Action.Text("there")); c.dispatch(Action.Commit)
+        assertEquals(1, t.exportBigramData()["hello"]?.get("there"))
+        assertEquals(1, t.exportUserData()["there"])
+    }
+
+    @Test fun `learning off private fields and erase stop personalization`() {
+        val t = trie(); val c = InputController(t, Editor()); c.start(); c.setLearning(false)
+        c.dispatch(Action.Text("hello")); c.dispatch(Action.Space)
+        assertTrue(t.exportUserData().isEmpty())
+        c.setLearning(true, true); c.dispatch(Action.Text("there"))
+        assertTrue(c.snapshot().predictions.isEmpty())
+        assertEquals(('a'..'z').map { it.toString() }, c.snapshot().nodes.map { it.text })
+        c.dispatch(Action.Commit); assertTrue(t.exportUserData().isEmpty())
+        c.setLearning(true); c.dispatch(Action.Text("hello")); c.dispatch(Action.Commit)
+        assertEquals(1, t.exportUserData()["hello"])
+        c.eraseLearning(); assertTrue(t.exportUserData().isEmpty()); assertTrue(t.exportBigramData().isEmpty())
+    }
+
+    @Test fun `ranking examines late candidates and can ignore personal boosts`() {
+        val t = com.zooptype.ztype.trie.HybridTrie()
+        ('a'..'z').forEach { t.insert("a$it", 1) }; t.insert("az", 100)
+        assertEquals("az", t.getCompletions("a", 1).single())
+        repeat(20) { t.boostFrequency("aa") }
+        assertEquals("aa", t.getCompletions("a", 1).single())
+        assertEquals("az", t.getCompletions("a", 1, personalize = false).single())
+    }
+
+    @Test fun `private input policy covers text numeric and requested no-learning fields`() {
+        assertTrue(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD, 0))
+        assertTrue(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0))
+        assertTrue(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_TEXT, android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+        assertFalse(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_TEXT, 0))
+    }
 }

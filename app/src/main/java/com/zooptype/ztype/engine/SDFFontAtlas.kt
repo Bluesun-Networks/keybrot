@@ -9,9 +9,6 @@ import android.graphics.Typeface
 import android.opengl.GLES30
 import android.opengl.GLUtils
 import android.util.Log
-import kotlin.math.sqrt
-import kotlin.math.min
-import kotlin.math.max
 
 /**
  * Signed Distance Field Font Atlas.
@@ -156,15 +153,17 @@ class SDFFontAtlas(context: Context) {
         deadReckoningBackward(distOutside, w, h)
         deadReckoningBackward(distInside, w, h)
 
+        // Propagation stores linear distances, not squared distances.
+        // Taking another square root leaves nonzero glow across the entire cell.
         // Combine into SDF: inside = positive, outside = negative
         val sdfBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val sdfPixels = IntArray(w * h)
 
         for (i in 0 until w * h) {
             val dist = if (inside[i]) {
-                sqrt(distInside[i])
+                distInside[i]
             } else {
-                -sqrt(distOutside[i])
+                -distOutside[i]
             }
 
             // Normalize to 0..1 range (0.5 = edge)

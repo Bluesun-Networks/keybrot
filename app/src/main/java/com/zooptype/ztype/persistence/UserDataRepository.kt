@@ -22,8 +22,27 @@ import com.google.gson.reflect.TypeToken
  */
 class UserDataRepository(context: Context) {
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences("keybrot_user_data", Context.MODE_PRIVATE)
+    val preferences: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs get() = preferences
+
+    init {
+        // Preserve preferences written by the old settings activity, once only.
+        if (!prefs.getBoolean("settings_migrated", false)) {
+            val old = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+            val edit = prefs.edit()
+            for (key in listOf(KEY_THEME, KEY_DENSITY, KEY_HAPTICS, KEY_HAPTIC_INTENSITY, KEY_ADAPTIVE, KEY_DEBUG)) {
+                if (!prefs.contains(key)) when (val value = old.all[key]) {
+                    is String -> edit.putString(key, value)
+                    is Boolean -> edit.putBoolean(key, value)
+                    is Int -> edit.putInt(key, value)
+                }
+            }
+            edit.putBoolean("settings_migrated", true).apply()
+        }
+    }
+
+    fun learningGeneration(): Long = prefs.getLong(KEY_GENERATION, 0)
+
 
     private val gson = Gson()
 
@@ -100,10 +119,13 @@ class UserDataRepository(context: Context) {
         prefs.edit()
             .remove(KEY_WORD_FREQ)
             .remove(KEY_BIGRAMS)
+            .putLong(KEY_GENERATION, learningGeneration() + 1)
             .apply()
     }
 
     companion object {
+        const val PREFS_NAME = "keybrot_user_data"
+        const val KEY_GENERATION = "learning_generation"
         private const val KEY_WORD_FREQ = "word_frequencies"
         private const val KEY_BIGRAMS = "bigram_data"
         private const val KEY_THEME = "theme"

@@ -11,6 +11,7 @@ import android.widget.*
 import com.zooptype.ztype.debug.DebugOverlay
 import com.zooptype.ztype.gesture.GestureProcessor
 import com.zooptype.ztype.haptics.HapticEngine
+import com.zooptype.ztype.input.LearningPolicy
 import com.zooptype.ztype.input.InputController
 import com.zooptype.ztype.input.InputController.Action
 import com.zooptype.ztype.node.NodeLayoutEngine
@@ -40,6 +41,33 @@ class ZTypeIMEService : InputMethodService() {
     private var symbols = false
     private var uppercase = false
     private var editorInfo: EditorInfo? = null
+    private var learningGeneration = 0L
+    private var privateField = false
+    private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "adaptive_learning" || key == UserDataRepository.KEY_GENERATION) {
+            if (key == UserDataRepository.KEY_GENERATION) controller.eraseLearning()
+            configureLearning()
+            publish()
+        }
+    }
+
+    private fun configureLearning() {
+        privateField = LearningPolicy.isPrivate(editorInfo?.inputType ?: 0, editorInfo?.imeOptions ?: 0)
+        learningGeneration = repo.learningGeneration()
+        trie.clearLearning()
+        if (repo.getAdaptiveLearning() && !privateField) {
+            trie.importUserData(repo.loadWordFrequencies())
+            trie.importBigramData(repo.loadBigramData())
+        }
+        controller.setLearning(repo.getAdaptiveLearning(), privateField)
+    }
+
+    private fun persistLearning() {
+        if (repo.getAdaptiveLearning() && !privateField && learningGeneration == repo.learningGeneration()) {
+            repo.saveWordFrequencies(trie.exportUserData())
+            repo.saveBigramData(trie.exportBigramData())
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -69,6 +97,7 @@ class ZTypeIMEService : InputMethodService() {
                 } else currentInputConnection?.commitText("\n", 1)
             }
         })
+        repo.preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
     }
 
     override fun onCreateInputView(): View {
@@ -77,7 +106,9 @@ class ZTypeIMEService : InputMethodService() {
         debug = DebugOverlay()
         themes = ThemeEngine()
         renderer = ZTypeRenderer(this, physics, NodeLayoutEngine(), debug)
-        gestures = GestureProcessor(physics) { action, token ->
+        gestures = GestureProcessor(physics, onSelectionLatency = { elapsed ->
+            if (com.zooptype.ztype.BuildConfig.DEBUG) android.util.Log.i("KeybrotMetrics", "selection_contact_ms=$elapsed")
+        }) { action, token ->
             main.post {
                 val resolved = if (action is Action.Accept && action.word.isEmpty()) {
                     Action.Accept(controller.snapshot().predictions.firstOrNull() ?: "")
@@ -87,7 +118,7 @@ class ZTypeIMEService : InputMethodService() {
         }
         renderer.gestureProcessor = gestures
         renderer.themeEngine = themes
-        glView = ZTypeGLSurfaceView(this, renderer, gestures)
+        glView = ZTypeGLSurfaceView(this, renderer, gestures).apply { contentDescription = "Flight area" }
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -144,6 +175,8 @@ class ZTypeIMEService : InputMethodService() {
         keys.removeAllViews()
         glView.visibility = if (literal) View.GONE else View.VISIBLE
         keys.visibility = if (literal) View.VISIBLE else View.GONE
+        val active = controller.snapshot().active && !literal
+        glView.queueEvent { renderer.setActive(active) }
         if (!literal) return
         val rows = if (symbols) listOf("1234567890", ".,!?@#'\"-", ":;/()_+=") else listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         rows.forEach { chars ->
@@ -162,6 +195,7 @@ class ZTypeIMEService : InputMethodService() {
         try {
             if (controller.dispatch(action, token)) {
                 haptics.onNodeSelected()
+                if (action is Action.Select || action is Action.Accept || action is Action.Concept || action == Action.Commit || action == Action.Space || action == Action.Enter) persistLearning()
                 publish()
             }
         } finally { currentInputConnection?.endBatchEdit() }
@@ -170,28 +204,36 @@ class ZTypeIMEService : InputMethodService() {
     private fun publish() {
         if (!::glView.isInitialized) return
         val snapshot = controller.snapshot()
-        status.text = if (snapshot.prefix.isEmpty()) "Steer and hold • Swipe up: accept • Down: undo" else "Typing: ${snapshot.prefix} • Keep = exact text"
+        status.text = if (snapshot.sensitive) "Private input • learning and suggestions off" else if (snapshot.prefix.isEmpty()) "Steer and hold • Swipe up: accept • Down: undo" else "Typing: ${snapshot.prefix} • Keep = exact text"
         candidates.removeAllViews()
         snapshot.predictions.forEach { word -> candidates.addView(button("Accept $word") { dispatch(Action.Accept(word)) }) }
-        if (snapshot.predictions.isEmpty()) candidates.addView(TextView(this).apply { text = "Choices ${snapshot.page + 1}/${snapshot.pages} • More shows other letters"; setTextColor(Color.LTGRAY) })
+        snapshot.concepts.forEach { choice ->
+            candidates.addView(button("Append ${choice.text}") { dispatch(Action.Concept(choice.key)) })
+        }
+        if (snapshot.predictions.isEmpty() && snapshot.concepts.isEmpty()) candidates.addView(TextView(this).apply { text = "Choices ${snapshot.page + 1}/${snapshot.pages} • More shows other letters"; setTextColor(Color.LTGRAY) })
         glView.inputRevision = snapshot.revision
+        val flightActive = snapshot.active && !literal
         glView.queueEvent {
             gestures.cancel()
             physics.reset()
-            renderer.snapshot = snapshot
-            renderer.setActive(snapshot.active)
+            renderer.snapshot = if (snapshot.sensitive) snapshot.copy(prefix = "") else snapshot
+            renderer.setActive(flightActive)
         }
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
         editorInfo = info
+        configureLearning()
         controller.start()
+        literal = false; symbols = false; uppercase = false
+        if (::keys.isInitialized) renderKeys()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         editorInfo = info
+        configureLearning()
         controller.start()
         controller.density = repo.getMaxVisibleNodes()
         haptics.isEnabled = repo.getHapticsEnabled()
@@ -199,13 +241,18 @@ class ZTypeIMEService : InputMethodService() {
         glView.onResume()
         val theme = runCatching { Theme.valueOf(repo.getThemeName()) }.getOrDefault(Theme.CYBER_LUMINESCENT)
         val showDebug = repo.getDebugOverlay()
-        glView.queueEvent { physics.fullReset(); themes.currentTheme = theme; debug.setEnabled(showDebug) }
+        val hallway = repo.preferences.getString("spatial_layout", "sphere") == "hallway"
+        val reducedMotion = repo.preferences.getBoolean("reduced_motion", false)
+        glView.queueEvent {
+            physics.fullReset(); themes.currentTheme = theme; debug.setEnabled(showDebug)
+            renderer.hallwayMode = hallway; renderer.reducedMotion = reducedMotion
+        }
         publish()
     }
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (controller.snapshot().prefix.isNotEmpty() && (newSelStart != newSelEnd || (candidatesEnd >= 0 && newSelEnd != candidatesEnd))) {
+        if (controller.snapshot().prefix.isNotEmpty() && (newSelStart != newSelEnd || (newSelEnd != candidatesEnd && (candidatesEnd >= 0 || oldSelEnd != newSelEnd)))) {
             controller.cursorMoved(); publish()
         }
     }
@@ -217,6 +264,6 @@ class ZTypeIMEService : InputMethodService() {
     }
 
     override fun onFinishInput() { controller.stop(); publish(); super.onFinishInput() }
-    override fun onDestroy() { haptics.release(); main.removeCallbacksAndMessages(null); super.onDestroy() }
+    override fun onDestroy() { repo.preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener); haptics.release(); main.removeCallbacksAndMessages(null); super.onDestroy() }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

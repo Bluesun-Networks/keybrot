@@ -8,6 +8,7 @@ import kotlin.math.abs
 /** Owned by the GL thread. One contact emits at most one action. */
 class GestureProcessor(
     private val physics: DivePhysics,
+    private val onSelectionLatency: (Long) -> Unit = {},
     private val onAction: (Action, Long) -> Unit
 ) {
     private var startX = 0f
@@ -46,6 +47,7 @@ class GestureProcessor(
         if (!touching || claimed || revision != token || now - startTime <= 300) return false
         claimed = true
         physics.onTouchUp(0f, 0f)
+        onSelectionLatency(now - startTime)
         onAction(Action.Select(key), token)
         return true
     }

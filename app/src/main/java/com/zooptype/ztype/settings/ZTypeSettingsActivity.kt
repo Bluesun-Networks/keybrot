@@ -11,7 +11,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.preference.PreferenceManager
+import com.zooptype.ztype.persistence.UserDataRepository
 import com.zooptype.ztype.R
 import com.zooptype.ztype.theme.Theme
 
@@ -33,7 +33,7 @@ class ZTypeSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val prefs = UserDataRepository(this).preferences
 
         // Build the UI programmatically (keeping it simple for v1)
         val scrollView = ScrollView(this).apply {
@@ -161,8 +161,20 @@ class ZTypeSettingsActivity : AppCompatActivity() {
             "adaptive_learning",
             true
         ))
+        layout.addView(TextView(this).apply {
+            text = "Learning stays on this device. Turning it off stops learning and personal suggestions, but keeps saved counts. Erase removes those counts. Password fields never use or collect them."
+            setPadding(0, 12, 0, 12)
+        })
 
         layout.addView(spacer())
+
+        layout.addView(Button(this).apply {
+            text = "Erase learned words"
+            setOnClickListener {
+                UserDataRepository(this@ZTypeSettingsActivity).clearLearningData()
+                android.widget.Toast.makeText(this@ZTypeSettingsActivity, "Learning data erased", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        })
 
         // --- Developer Section ---
         layout.addView(sectionHeader(getString(R.string.settings_category_developer)))
@@ -172,6 +184,19 @@ class ZTypeSettingsActivity : AppCompatActivity() {
             "debug_overlay",
             true
         ))
+
+        layout.addView(sectionHeader("Flight experiment"))
+        layout.addView(TextView(this).apply {
+            text = "Reopen the keyboard after changing layout, theme, density, motion or haptics. Reduced motion removes forward zoom and node travel."
+        })
+        for (mode in listOf("sphere", "hallway")) {
+            layout.addView(Button(this).apply {
+                text = "Layout: $mode"
+                alpha = if (prefs.getString("spatial_layout", "sphere") == mode) 1f else 0.5f
+                setOnClickListener { prefs.edit().putString("spatial_layout", mode).apply(); recreate() }
+            })
+        }
+        layout.addView(switchSetting("Reduced motion", "reduced_motion", false))
 
         // --- Test Input Field ---
         layout.addView(spacer())
@@ -207,7 +232,7 @@ class ZTypeSettingsActivity : AppCompatActivity() {
     }
 
     private fun switchSetting(label: String, key: String, default: Boolean): Switch {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val prefs = UserDataRepository(this).preferences
         return Switch(this).apply {
             text = label
             isChecked = prefs.getBoolean(key, default)

@@ -80,8 +80,8 @@ class DivePhysics {
         /** Sensitivity: how fast the camera rotates per pixel of touch movement */
         const val STEERING_SENSITIVITY = 0.003f
 
-        /** Exponential smoothing factor for velocity (0 = no smoothing, 1 = frozen) */
-        const val VELOCITY_SMOOTHING = 0.85f
+        /** Time constant makes steering independent of display refresh rate. */
+        const val SMOOTHING_SECONDS = 0.1f
 
         /** Zoom speed when focused on a node */
         const val ZOOM_SPEED = 1.5f
@@ -115,8 +115,9 @@ class DivePhysics {
         if (deltaTime <= 0f || deltaTime > 0.1f) return // Guard against bad delta
 
         // Smooth velocity
-        velocityX = velocityX * VELOCITY_SMOOTHING + rawVelocityX * (1f - VELOCITY_SMOOTHING)
-        velocityY = velocityY * VELOCITY_SMOOTHING + rawVelocityY * (1f - VELOCITY_SMOOTHING)
+        val smoothing = kotlin.math.exp(-deltaTime / SMOOTHING_SECONDS)
+        velocityX = velocityX * smoothing + (rawVelocityX / deltaTime) * (1f - smoothing)
+        velocityY = velocityY * smoothing + (rawVelocityY / deltaTime) * (1f - smoothing)
 
         // Apply friction when not touching
         if (!isTouching) {
@@ -159,7 +160,7 @@ class DivePhysics {
         }
 
         // Update sphere radius based on zoom
-        sphereRadius = baseSphereRadius * (1f - zoomProgress * 0.7f)
+        sphereRadius = baseSphereRadius * (1f - zoomProgress * 0.3f)
 
         // Clear raw velocity each frame (it's set from touch events)
         rawVelocityX = 0f
@@ -169,14 +170,14 @@ class DivePhysics {
     /**
      * Apply the current camera transform to a view matrix.
      */
-    fun applyCameraTransform(viewMatrix: FloatArray) {
+    fun applyCameraTransform(viewMatrix: FloatArray, reducedMotion: Boolean = false) {
         // Camera at origin, looking outward based on theta/phi
         val lookX = sin(cameraPhi) * cos(cameraTheta)
         val lookY = cos(cameraPhi)
         val lookZ = sin(cameraPhi) * sin(cameraTheta)
 
         // Zoom: move camera forward toward the look direction
-        val zoomOffset = zoomProgress * baseSphereRadius * 0.8f
+        val zoomOffset = if (reducedMotion) 0f else zoomProgress * baseSphereRadius * 0.4f
         val eyeX = lookX * zoomOffset
         val eyeY = lookY * zoomOffset
         val eyeZ = lookZ * zoomOffset
@@ -215,9 +216,9 @@ class DivePhysics {
         val dx = x - lastTouchX
         val dy = y - lastTouchY
 
-        // Convert pixel delta to angular velocity
-        rawVelocityX = dx * STEERING_SENSITIVITY
-        rawVelocityY = -dy * STEERING_SENSITIVITY // Invert Y: drag down = look up
+        // Accumulate angular displacement; update converts it to velocity over the frame.
+        rawVelocityX += dx * STEERING_SENSITIVITY
+        rawVelocityY += -dy * STEERING_SENSITIVITY // Invert Y: drag down = look up
 
         lastTouchX = x
         lastTouchY = y

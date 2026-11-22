@@ -37,26 +37,26 @@ class HapticEngine(private val context: Context) {
     /** Whether engine hum is enabled */
     var engineHumEnabled = false
 
-    // Pre-built vibration effects
-    private val hoverEffect = VibrationEffect.createOneShot(
+    // Build with the current intensity, including changes made after service creation.
+    private val hoverEffect get() = VibrationEffect.createOneShot(
         10, scaleAmplitude(40)
     )
 
-    private val selectionEffect = VibrationEffect.createOneShot(
+    private val selectionEffect get() = VibrationEffect.createOneShot(
         30, scaleAmplitude(150)
     )
 
-    private val wordCommitEffect = VibrationEffect.createWaveform(
+    private val wordCommitEffect get() = VibrationEffect.createWaveform(
         longArrayOf(0, 20, 50, 30),
-        intArrayOf(0, 180, 0, 120),
+        intArrayOf(0, scaleAmplitude(180), 0, scaleAmplitude(120)),
         -1 // No repeat
     )
 
-    private val swipeEffect = VibrationEffect.createOneShot(
+    private val swipeEffect get() = VibrationEffect.createOneShot(
         15, scaleAmplitude(100)
     )
 
-    private val resetEffect = VibrationEffect.createOneShot(
+    private val resetEffect get() = VibrationEffect.createOneShot(
         25, scaleAmplitude(80)
     )
 
@@ -115,6 +115,7 @@ class HapticEngine(private val context: Context) {
     }
 
     private fun vibrate(effect: VibrationEffect) {
+        if (!isEnabled || intensity <= 0f) return
         try {
             vibrator.vibrate(effect)
         } catch (e: Exception) {

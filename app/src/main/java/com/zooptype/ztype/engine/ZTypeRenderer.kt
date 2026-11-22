@@ -44,6 +44,9 @@ class ZTypeRenderer(
     var themeEngine: ThemeEngine? = null
     var hapticEngine: HapticEngine? = null
 
+    var hallwayMode = false
+    var reducedMotion = false
+    private val frameSamples = com.zooptype.ztype.metrics.FrameSamples()
     var snapshot = InputSnapshot() // GL-thread owned; published through queueEvent.
 
     // Matrices
@@ -53,6 +56,8 @@ class ZTypeRenderer(
 
     // Shader programs
     private var sdfTextShaderProgram: Int = 0
+    private var emojiProgram = 0
+    private lateinit var emojiTextures: EmojiTextures
 
     // SDF Font Atlas
     private lateinit var sdfFontAtlas: SDFFontAtlas
@@ -81,6 +86,7 @@ class ZTypeRenderer(
     private var previousFocusedIndex = -1
 
     fun setActive(active: Boolean) {
+        if (active != isActive) { lastFrameTime = System.nanoTime(); frameSamples.reset() }
         isActive = active
     }
 
@@ -90,7 +96,9 @@ class ZTypeRenderer(
 
         // Enable blending for transparency
         GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        // The translucent Android surface expects premultiplied RGB with coverage alpha.
+        GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA,
+            GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
         // Enable depth testing for 3D
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -101,6 +109,9 @@ class ZTypeRenderer(
             SDF_VERTEX_SHADER, SDF_FRAGMENT_SHADER
         )
 
+        emojiProgram = ShaderCompiler.compileProgram(SDF_VERTEX_SHADER, EMOJI_FRAGMENT_SHADER)
+        emojiTextures = EmojiTextures()
+
         // Initialize SDF font atlas
         sdfFontAtlas = SDFFontAtlas(context)
 
@@ -110,6 +121,8 @@ class ZTypeRenderer(
         // Initialize debug overlay
         debugOverlay.init(sdfFontAtlas, sdfTextShaderProgram)
         composingOverlay.init(sdfFontAtlas, sdfTextShaderProgram)
+        lastFrameTime = System.nanoTime()
+        frameSamples.reset()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -142,17 +155,23 @@ class ZTypeRenderer(
 
         if (!isActive) return
 
+        if (com.zooptype.ztype.BuildConfig.DEBUG) frameSamples.add(deltaTime * 1000f)?.let {
+            android.util.Log.i("KeybrotMetrics", "layout=${if (hallwayMode) "hallway" else "sphere"} $it")
+        }
+
         // --- PHYSICS UPDATE ---
         divePhysics.update(deltaTime)
-        divePhysics.applyCameraTransform(viewMatrix)
+        divePhysics.applyCameraTransform(viewMatrix, reducedMotion)
         Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
 
         // --- NODE LAYOUT ---
         val trieNodes = snapshot.nodes
-        val layoutNodes = nodeLayoutEngine.layoutOnSphere(
+        val layoutNodes = nodeLayoutEngine.layoutNodes(
             trieNodes,
-            divePhysics.getCurrentSphereRadius(),
-            divePhysics.zoomProgress
+            if (reducedMotion) 2f else divePhysics.getCurrentSphereRadius(),
+            if (reducedMotion) 0f else divePhysics.zoomProgress,
+            hallwayMode,
+            reducedMotion
         )
         nodeLayoutEngine.updateAnimation(deltaTime)
 
@@ -167,7 +186,7 @@ class ZTypeRenderer(
         previousFocusedIndex = focusedIndex
 
         // Apply focus attraction
-        if (focusedIndex >= 0) {
+        if (focusedIndex >= 0 && !reducedMotion) {
             val lookDir = divePhysics.getLookDirection()
             nodeLayoutEngine.applyFocusAttraction(
                 layoutNodes, focusedIndex, divePhysics.magnetism,
@@ -269,6 +288,9 @@ class ZTypeRenderer(
         GLES30.glUseProgram(sdfTextShaderProgram)
 
         for (node in nodes) {
+            val isConcept = node.type == com.zooptype.ztype.trie.NodeType.CONCEPT
+            val program = if (isConcept) emojiProgram else sdfTextShaderProgram
+            GLES30.glUseProgram(program)
             // Calculate model matrix for this node
             val modelMatrix = FloatArray(16)
             Matrix.setIdentityM(modelMatrix, 0)
@@ -286,17 +308,18 @@ class ZTypeRenderer(
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
             // Set uniforms
-            val mvpLocation = GLES30.glGetUniformLocation(sdfTextShaderProgram, "uMVPMatrix")
+            val mvpLocation = GLES30.glGetUniformLocation(program, "uMVPMatrix")
             GLES30.glUniformMatrix4fv(mvpLocation, 1, false, mvpMatrix, 0)
 
-            val colorLocation = GLES30.glGetUniformLocation(sdfTextShaderProgram, "uColor")
+            val colorLocation = GLES30.glGetUniformLocation(program, "uColor")
             GLES30.glUniform4f(colorLocation, node.r, node.g, node.b, node.alpha)
 
-            val glowLocation = GLES30.glGetUniformLocation(sdfTextShaderProgram, "uGlowIntensity")
+            val glowLocation = GLES30.glGetUniformLocation(program, "uGlowIntensity")
             GLES30.glUniform1f(glowLocation, node.glowIntensity)
 
             // Render the character using SDF font atlas
-            sdfFontAtlas.renderChar(sdfTextShaderProgram, node.displayChar, nodeMesh)
+            if (isConcept) emojiTextures.draw(node.displayString, program, nodeMesh)
+            else sdfFontAtlas.renderChar(program, node.displayChar, nodeMesh)
         }
     }
 
@@ -335,6 +358,19 @@ class ZTypeRenderer(
     }
 
     companion object {
+        const val EMOJI_FRAGMENT_SHADER = """#version 300 es
+            precision mediump float;
+            in vec2 vTexCoord;
+            uniform sampler2D uSDFTexture;
+            out vec4 fragColor;
+            void main() {
+                vec4 color = texture(uSDFTexture, vTexCoord);
+                if (color.a < 0.01) discard;
+                // Android Canvas textures are premultiplied; normal blending expects straight RGB.
+                fragColor = vec4(color.rgb / max(color.a, 0.001), color.a);
+            }
+        """
+
         // --- VERTEX SHADER: SDF Text ---
         const val SDF_VERTEX_SHADER = """
             #version 300 es
@@ -367,24 +403,13 @@ class ZTypeRenderer(
             void main() {
                 float dist = texture(uSDFTexture, vTexCoord).r;
 
-                // SDF edge thresholds
-                float edgeWidth = 0.1;
-                float edge = 0.5;
-
-                // Crisp text edge
-                float alpha = smoothstep(edge - edgeWidth, edge + edgeWidth, dist);
-
-                // Glow halo: softer, wider threshold
-                float glowEdge = 0.3;
-                float glowWidth = 0.25;
-                float glowAlpha = smoothstep(glowEdge - glowWidth, glowEdge, dist) * uGlowIntensity;
-
-                // Combine: solid text + glow halo
-                vec3 textColor = uColor.rgb;
-                vec3 glowColor = uColor.rgb * 1.5; // Brighter glow, will be clamped
-
-                vec3 finalColor = mix(glowColor, textColor, alpha);
-                float finalAlpha = max(alpha, glowAlpha) * uColor.a;
+                // A dark outline keeps bright themed letters readable over light hosts.
+                float fill = smoothstep(0.46, 0.56, dist);
+                float outline = smoothstep(0.25, 0.36, dist);
+                float halo = smoothstep(0.08, 0.25, dist) * uGlowIntensity * 0.22;
+                vec3 ink = mix(vec3(0.025, 0.045, 0.07), uColor.rgb, fill);
+                vec3 finalColor = mix(uColor.rgb, ink, outline);
+                float finalAlpha = max(outline, halo) * uColor.a;
 
                 // Discard fully transparent fragments for performance
                 if (finalAlpha < 0.01) discard;

@@ -220,4 +220,23 @@ class DivePhysicsTest {
         physics.update(1f)
         assertEquals(initialTheta, physics.cameraTheta)
     }
+
+    @Test fun `equivalent drags remain similar across frame rates`() {
+        fun run(fps: Int): Float {
+            val p = DivePhysics(); p.onTouchDown(0f, 0f)
+            repeat(fps) { p.onTouchMove((it + 1) * 100f / fps, 0f); p.update(1f / fps) }
+            p.onTouchUp(100f, 0f)
+            repeat(fps) { p.update(1f / fps) }
+            return p.cameraTheta
+        }
+        assertEquals(run(30), run(120), 0.015f)
+        assertTrue(run(60) > 0.2f)
+    }
+
+    @Test fun `multiple touch events accumulate before a frame`() {
+        val p = DivePhysics(); p.onTouchDown(0f, 0f)
+        p.onTouchMove(10f, 0f); p.onTouchMove(20f, 0f); p.update(0.016f)
+        val q = DivePhysics(); q.onTouchDown(0f, 0f); q.onTouchMove(20f, 0f); q.update(0.016f)
+        assertEquals(q.cameraTheta, p.cameraTheta, 0.0001f)
+    }
 }
