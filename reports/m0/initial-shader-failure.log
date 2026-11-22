@@ -1,0 +1,12 @@
+--------- beginning of main
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: VERTEX shader compile failed: ERROR: 0:2: '
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ' : #version directive must occur on the first line of the shader
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ERROR: 0:3: 'layout' : syntax error
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: FRAGMENT shader compile failed: ERROR: 0:2: '
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ' : #version directive must occur on the first line of the shader
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ERROR: 0:5: 'in' : storage qualifier supported in GLSL ES 3.00 only
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ERROR: 0:11: 'out' : storage qualifier supported in GLSL ES 3.00 only
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ERROR: 0:14: 'texture' : no matching overloaded function found
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: ERROR: 0:14: 'r' :  field selection requires structure or vector on left hand side
+11-21 22:47:51.328  4526  4656 E ShaderCompiler: Failed to compile shaders
+11-21 22:47:51.543  4526  4656 D SDFFontAtlas: SDF atlas generated in 215ms (96 glyphs, 1024x512)

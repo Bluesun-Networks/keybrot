@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.zooptype.ztype.trie.HybridTrieTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-11-22T06:49:26" hostname="thoth" time="0.016">
+  <properties/>
+  <testcase name="trie navigator reset clears state" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.005"/>
+  <testcase name="export and import user data" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="empty trie returns empty predictions" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.003"/>
+  <testcase name="trie node display string works for concept" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.001"/>
+  <testcase name="insert and find basic word" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="predictions sorted by frequency" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.004"/>
+  <testcase name="concept suite insertion and retrieval" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.001"/>
+  <testcase name="trie node display char works for alphabet" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.001"/>
+  <testcase name="subtree frequency calculation" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="trie navigator detects end of word" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="trie navigator advances correctly" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="root predictions return A-Z sorted by frequency" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="multiple words with same prefix" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="findNode returns null for missing prefix" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="trie navigator top prediction works" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.001"/>
+  <testcase name="frequency boosting works" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <testcase name="bigram recording and retrieval" classname="com.zooptype.ztype.trie.HybridTrieTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

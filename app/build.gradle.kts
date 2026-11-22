@@ -9,8 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.zooptype.ztype"
-        // CRITICAL: Increment versionCode AND versionName on every build.
-        // Android caches IMEs aggressively. Force Stop + version bump = only way to see changes.
+        // Increment release versions intentionally; debug reinstalls use adb install -r.
         minSdk = 26
         targetSdk = 35
         versionCode = 1

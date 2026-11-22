@@ -1,3 +1,5 @@
+> Historical architecture/design brief. For the current verified build and emulator procedure, use [Development setup](docs/DEVELOPMENT.md). For execution order, use [Implementation plan](IMPLEMENTATION_PLAN.md). Names and setup claims below describe the original proposal.
+
 # Z-Type: Project Genesis
 ## The "Infinite Hallway" Keyboard
 

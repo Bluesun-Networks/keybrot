@@ -63,8 +63,8 @@ class HybridTrieTest {
 
     @Test
     fun `frequency boosting works`() {
-        trie.insert("hello", 50)
-        trie.insert("help", 50) // Same base frequency
+        trie.insert("hell", 50)
+        trie.insert("help", 50) // Same base frequency at sibling terminal nodes
 
         // Boost "help" multiple times
         trie.boostFrequency("help")
@@ -73,8 +73,7 @@ class HybridTrieTest {
 
         // "help" should now rank higher due to user boosts
         val predictions = trie.getPredictions("hel", 2)
-        // The boost should affect ordering
-        assertTrue(predictions.isNotEmpty())
+        assertEquals("help", predictions.first().word)
     }
 
     @Test
@@ -107,9 +106,9 @@ class HybridTrieTest {
         trie.recordBigram("how", "are")
         trie.recordBigram("how", "about")
 
-        // "are" should be boosted after "how" due to bigram count
-        val predictions = trie.getPredictions("", 26, previousWord = "how")
-        assertTrue(predictions.isNotEmpty())
+        val counts = trie.exportBigramData()["how"]
+        assertEquals(2, counts?.get("are"))
+        assertEquals(1, counts?.get("about"))
     }
 
     @Test
@@ -232,6 +231,6 @@ class HybridTrieTest {
         val tNode = trie.findNode("t")
         assertNotNull(tNode)
         // Subtree should sum: the(100) + to(90) + that(80) = 270 + intermediate nodes
-        assertTrue(tNode!!.subtreeFrequency() > 0)
+        assertEquals(270, tNode!!.subtreeFrequency())
     }
 }

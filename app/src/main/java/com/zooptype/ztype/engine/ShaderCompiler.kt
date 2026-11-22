@@ -46,7 +46,9 @@ object ShaderCompiler {
 
     private fun compileShader(type: Int, source: String): Int {
         val shader = GLES30.glCreateShader(type)
-        GLES30.glShaderSource(shader, source)
+        // Kotlin multiline strings start with a newline; strict GLES drivers require
+        // the #version directive on the very first line.
+        GLES30.glShaderSource(shader, source.trimIndent())
         GLES30.glCompileShader(shader)
 
         val compileStatus = IntArray(1)

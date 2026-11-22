@@ -1,8 +1,8 @@
 # Keybrot implementation plan
 
-Created 21 November 2026. Status: proposed execution plan; implementation has not begun under this plan.
+Created 21 November 2026. Status: M0 local baseline verified on 21 November 2026; M1 is next. Hosted CI execution remains pending.
 
-Based on the [project status report](reports/project-status.html), its [reproducible audit](reports/audit.py), and the local source at `69a60b0`. The report remains dated 8 November to preserve when its assessment was made. No newer application commits were present when this plan was written.
+Based on the [project status report](reports/project-status.html), its [reproducible audit](reports/audit.py), and the local source at `69a60b0`. The report remains dated 8 November to preserve when its assessment was made. No newer application commits were present when this plan was written. Subsequent M0 results are recorded in [baseline evidence](reports/m0/README.md).
 
 ## Goal and product direction
 
@@ -28,7 +28,7 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 | Milestone | Outcome | Dependency | State |
 | --- | --- | --- | --- |
-| M0 | Reproducible build and observed IME session | None | Not started |
+| M0 | Reproducible build and observed IME session | None | Local baseline verified; hosted CI pending |
 | M1 | Exact text entry with predictable correction and commit | M0 | Not started |
 | M2 | One complete concept journey with trustworthy learning controls | M1 | Not started |
 | M3 | Evidence for the spatial interaction and performance targets | M2 | Not started |
@@ -38,11 +38,13 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 **Purpose:** make failures reproducible before changing the interaction.
 
-- [ ] Set up JDK 17 and Android SDK platform 35 plus the build tools required by the existing Gradle configuration. Record the actual environment; avoid unrelated dependency upgrades.
-- [ ] Run `./gradlew testDebugUnitTest assembleDebug lintDebug`. Investigate failures and retain results. Do not weaken tests or lint merely to obtain a green build.
-- [ ] Install the debug APK on a phone or emulator and record an initial keyboard session, including activation, host app visibility, a selection, hide/show, and app switching.
-- [ ] Add repeatable CI for unit tests, debug compilation and lint once the local procedure works. Keep device checks separate from pure logic checks.
-- [ ] Update setup documentation with the procedure actually verified. Reconcile public Keybrot naming and the README license placeholder with the license file; defer package renaming.
+**21 November result:** clean-output build passed 32 tests, produced an APK, and completed lint (0 errors, 37 warnings). An Android 15 emulator showed rendering, host visibility, a real `l` selection, hide/reopen and app switching. Corrected a branch-ranking test failure and a shader startup failure. [Evidence and limitations](reports/m0/README.md). CI is configured, not yet run remotely; physical-device performance and visual quality remain unverified.
+
+- [x] Set up JDK 17 and Android SDK platform 35 plus the build tools required by the existing Gradle configuration. Record the actual environment; avoid unrelated dependency upgrades.
+- [x] Run `./gradlew testDebugUnitTest assembleDebug lintDebug`. Investigate failures and retain results. Do not weaken tests or lint merely to obtain a green build.
+- [x] Install the debug APK on a phone or emulator and record an initial keyboard session, including activation, host app visibility, a selection, hide/show, and app switching.
+- [x] Add repeatable CI for unit tests, debug compilation and lint once the local procedure works. Keep device checks separate from pure logic checks.
+- [x] Update setup documentation with the procedure actually verified. Reconcile public Keybrot naming and the README license placeholder with the license file; defer package renaming.
 
 **Acceptance:** a clean checkout can produce an APK and test/lint results using the documented steps; an observed IME session establishes the real baseline. Record device model, OS, commit, commands and artifacts. If no device is available, compilation can finish but the device gate remains open.
 
@@ -96,6 +98,7 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 - [ ] Define one documented scoring policy for completions and navigation suggestions. Retrieve the actual highest-scoring candidates rather than truncating map traversal before ranking.
 - [ ] Record each word transition once, under one owner. Verify frequency and context changes affect intended suggestions.
+- [ ] Align settings activity storage with the repository read by the IME (M0 found separate preference files), and verify each control affects the service.
 - [ ] Make learning-off stop collection, application of personalization and persistence according to an explicit user-facing contract.
 - [ ] Clear both in-memory and stored learning data. Confirm old state cannot be saved back after erasure.
 - [ ] Use editor metadata to disable learning in sensitive fields. Review backup behavior for learned data and document the chosen policy.
@@ -110,6 +113,7 @@ Use small, reviewable changes. Each milestone closes with evidence from its acce
 
 ### M3.1 — Instrument and tune the baseline
 
+- [ ] Resolve the oversized/opaque glyph blocks and poor light-background contrast observed in M0; verify the SDF output, node sizing and composition before a user pilot.
 - [ ] Record frame-time distributions, slow frames, touch-to-selection time and unintended selections on at least two Android devices. Include a sustained session and idle/hide behavior.
 - [ ] Measure focus stability, repeated targeting and recovery. Check whether touch-event rate or display refresh rate changes steering and selection behavior.
 - [ ] Profile allocation, per-frame sorting, GL state lookup and lifecycle handling before optimizing. Check transparency over both light and dark host content.
@@ -166,4 +170,4 @@ Cloud sync, Room migration solely for scale, extra themes, particle trails, moti
 
 For each milestone, record the commit, what changed, automated results, device/OS details, observed behavior, remaining limitations and the next decision. Link that evidence from this file and refresh the HTML report when the underlying status changes. Keep failed or unavailable checks visible.
 
-The report and audit are saved project artifacts. This plan does not claim that the application fixes, Android setup, device evaluation or user study have already happened.
+The report, audit and M0 evidence are saved project artifacts. Only the M0 work documented above has been verified; later application changes, physical-device evaluation and the user study remain outstanding.

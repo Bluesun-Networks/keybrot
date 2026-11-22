@@ -59,6 +59,8 @@ The current implementation is an experimental prototype. The interaction describ
 
 ## Building
 
+See the [verified development setup](docs/DEVELOPMENT.md) for JDK/SDK requirements, checks, emulator setup and CI.
+
 ```bash
 # Clone
 git clone https://github.com/Bluesun-Networks/keybrot.git
@@ -79,7 +81,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Development Notes
 
-- **IME Caching:** Android aggressively caches IMEs. After changes, increment `versionCode`/`versionName` in `app/build.gradle.kts` AND force-stop the app.
+- **Updating the IME:** Reinstall the debug APK, restart the app/service, and reselect Keybrot if needed. See the verified setup guide; version bumps are for releases, not every debug build.
 - **Debug Overlay:** Always enabled in debug builds — shows FPS, velocity, zoom, trie state.
 - **Physics Tuning:** All constants in `DivePhysics.kt` companion object are adjustable.
 
@@ -101,4 +103,4 @@ app/src/main/java/com/zooptype/ztype/
 
 ## License
 
-TBD
+Licensed under AGPL-3.0. See [LICENSE](LICENSE).

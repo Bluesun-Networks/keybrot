@@ -50,7 +50,8 @@ class DivePhysicsTest {
         physics.update(0.016f)
 
         // Should have positive X velocity (moved right)
-        assertTrue(physics.velocityX > 0f || true) // Velocity depends on smoothing
+        assertTrue(physics.velocityX > 0f)
+        assertTrue(physics.cameraTheta > 0f)
     }
 
     @Test
@@ -62,6 +63,7 @@ class DivePhysicsTest {
         physics.onTouchUp(300f, 200f)
 
         val vel1 = physics.getSpeed()
+        assertTrue(vel1 > 0f)
 
         // Update several frames without touching — velocity should decay
         for (i in 0..20) {
@@ -69,7 +71,7 @@ class DivePhysicsTest {
         }
 
         val vel2 = physics.getSpeed()
-        assertTrue(vel2 < vel1 || vel1 == 0f)
+        assertTrue(vel2 < vel1)
     }
 
     @Test
@@ -174,7 +176,7 @@ class DivePhysicsTest {
         }
 
         // Radius should be smaller
-        assertTrue(physics.getCurrentSphereRadius() <= baseRadius)
+        assertTrue(physics.getCurrentSphereRadius() < baseRadius)
     }
 
     @Test
@@ -189,10 +191,8 @@ class DivePhysicsTest {
             physics.update(0.016f)
         }
 
-        // After extensive lingering, should eventually trigger selection
-        // (May or may not reach threshold depending on physics constants)
-        // This test verifies the mechanism works, not specific timing
-        assertTrue(physics.zoomProgress > 0f)
+        assertTrue(physics.zoomProgress >= DivePhysics.SELECTION_THRESHOLD)
+        assertTrue(physics.shouldSelect())
     }
 
     @Test

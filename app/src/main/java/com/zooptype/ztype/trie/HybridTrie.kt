@@ -82,7 +82,8 @@ class HybridTrie {
 
         return node.children.values
             .sortedByDescending { child ->
-                val baseFreq = child.frequency
+                // Rank a next-letter branch by the words reachable through it.
+                val baseFreq = child.subtreeFrequency()
                 val boost = if (child.word != null) {
                     userFrequencyBoosts[child.word] ?: 0
                 } else {
