@@ -19,18 +19,12 @@ android {
     }
 
     buildTypes {
-        debug {
-            isDebuggable = true
-            // Debug overlay always enabled in debug builds
-            buildConfigField("boolean", "SHOW_DEBUG_OVERLAY", "true")
-        }
         release {
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("boolean", "SHOW_DEBUG_OVERLAY", "false")
         }
     }
 
@@ -43,9 +37,6 @@ android {
         jvmTarget = "17"
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
 }
 
 dependencies {

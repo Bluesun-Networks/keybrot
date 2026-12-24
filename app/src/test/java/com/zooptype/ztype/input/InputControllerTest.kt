@@ -41,24 +41,74 @@ class InputControllerTest {
         assertEquals("hello Zyqra42!\n", e.committed)
     }
 
-    @Test fun `keep and accept are different operations without implicit spaces`() {
+    @Test fun `keep is exact and accept appends one space`() {
         val e = Editor(); val c = InputController(trie(), e); c.start()
         c.dispatch(Action.Text("hel")); c.dispatch(Action.Commit)
         c.dispatch(Action.Space); c.dispatch(Action.Text("hel")); c.dispatch(Action.Accept("hello"))
-        assertEquals("hel hello", e.committed)
+        assertEquals("hel hello ", e.committed)
         assertFalse(c.dispatch(Action.Accept("hello")))
     }
 
-    @Test fun `density pagination preserves all alphabet choices`() {
-        val c = InputController(trie(), Editor()); c.start(); c.density = 5
-        val seen = mutableSetOf<String>()
-        repeat(c.snapshot().pages) { seen += c.snapshot().nodes.map { it.key }; c.dispatch(Action.More) }
-        assertEquals(('a'..'z').map { it.toString() }.toSet(), seen)
+    @Test fun `mixed starts on a complete globe and prunes invalid continuations`() {
+        val e = Editor(); val c = InputController(trie(), e); c.start()
+        assertEquals(36, c.snapshot().nodes.size)
+        assertTrue(c.dispatch(Action.Select("h", true)))
+        assertEquals(listOf('e'), c.snapshot().nodes.map { it.letter })
+        assertFalse(c.dispatch(Action.Select("z")))
+        assertEquals(listOf("He", "Hello"), c.snapshot().predictions)
+        val before = c.snapshot()
+        e.writable = false
+        assertFalse(c.dispatch(Action.Accept("Hello")))
+        assertEquals(before, c.snapshot())
+        e.writable = true
+        assertTrue(c.dispatch(Action.Accept("Hello")))
+        assertEquals(1, e.commits)
+        assertEquals("Hello ", e.committed)
+        assertEquals(36, c.snapshot().nodes.size)
+        assertFalse(c.dispatch(Action.Accept("Hello"), before.revision))
+    }
+
+    @Test fun `learned spellings create erasable branches`() {
+        val c = InputController(trie(), Editor()); c.start()
+        c.dispatch(Action.Text("hqra")); c.dispatch(Action.Space)
+        c.dispatch(Action.Select("h"))
+        assertEquals(setOf('e','q'), c.snapshot().nodes.map { it.letter }.toSet())
+        c.setLearning(false)
+        assertEquals(listOf('e'), c.snapshot().nodes.map { it.letter })
+        c.setLearning(true)
+        assertTrue("hqra" in c.snapshot().predictions)
+        c.eraseLearning()
+        assertFalse("hqra" in c.snapshot().predictions)
+    }
+
+    @Test fun `mode changes preserve composition and restrict selections`() {
+        val e = Editor(); val c = InputController(trie(), e)
+        c.start(Keyboard.LETTERS, " Yes please  \nNo\nYes please")
+        assertFalse(c.dispatch(Action.Select("1")))
+        c.dispatch(Action.Select("a"))
+        c.dispatch(Action.Switch(Keyboard.NUMBERS))
+        assertEquals(10, c.snapshot().nodes.size)
+        assertFalse(c.dispatch(Action.Select("a")))
+        c.dispatch(Action.Select("4"))
+        c.dispatch(Action.Switch(Keyboard.HEX))
+        assertEquals(16, c.snapshot().nodes.size)
+        assertFalse(c.dispatch(Action.Select("G")))
+        c.dispatch(Action.Select("F")); c.dispatch(Action.Commit)
+        assertEquals("a4F", e.committed)
+        c.dispatch(Action.Switch(Keyboard.CUSTOM))
+        assertEquals(listOf("Yes please", "No"), c.snapshot().phrases)
+        assertFalse(c.dispatch(Action.Phrase("secret")))
+        assertTrue(c.dispatch(Action.Phrase("Yes please")))
+        assertEquals("a4F Yes please ", e.committed)
+        c.setLearning(true, true)
+        c.start(Keyboard.CUSTOM)
+        assertTrue(c.snapshot().phrases.isEmpty())
+        assertFalse(c.dispatch(Action.Switch(Keyboard.BODY)))
     }
 
     @Test fun `duplicate stale and previous session callbacks are rejected`() {
         val e = Editor(); val c = InputController(trie(), e); c.start()
-        val s = c.snapshot(); val key = s.nodes.first().key
+        val s = c.snapshot(); val key = s.nodes.first().letter.toString()
         assertTrue(c.dispatch(Action.Select(key), s.revision))
         assertFalse(c.dispatch(Action.Select(key), s.revision))
         c.stop(); c.start()
@@ -118,7 +168,7 @@ class InputControllerTest {
         assertTrue(t.exportUserData().isEmpty())
         c.setLearning(true, true); c.dispatch(Action.Text("there"))
         assertTrue(c.snapshot().predictions.isEmpty())
-        assertEquals(('a'..'z').map { it.toString() }, c.snapshot().nodes.map { it.text })
+        assertEquals(Keyboard.MIXED.keys.toList(), c.snapshot().nodes.map { it.letter })
         c.dispatch(Action.Commit); assertTrue(t.exportUserData().isEmpty())
         c.setLearning(true); c.dispatch(Action.Text("hello")); c.dispatch(Action.Commit)
         assertEquals(1, t.exportUserData()["hello"])
@@ -139,5 +189,19 @@ class InputControllerTest {
         assertTrue(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0))
         assertTrue(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_TEXT, android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
         assertFalse(LearningPolicy.isPrivate(android.text.InputType.TYPE_CLASS_TEXT, 0))
+    }
+
+    @Test fun `mixed codes stay unrestricted and do not become words`() {
+        val t = trie()
+        val e = Editor()
+        val c = InputController(t, e)
+        c.start()
+        c.dispatch(Action.Select("2"))
+        assertFalse(c.snapshot().focused)
+        assertEquals(36, c.snapshot().nodes.size)
+        c.dispatch(Action.Select("f"))
+        c.dispatch(Action.Space)
+        assertEquals("2f ", e.committed)
+        assertTrue(t.exportUserData().isEmpty())
     }
 }

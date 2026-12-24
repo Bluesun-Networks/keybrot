@@ -32,7 +32,7 @@ class HybridTrie {
      */
     fun insert(word: String, frequency: Int = 1) {
         var current = root
-        for ((index, char) in word.lowercase().withIndex()) {
+        for (char in word.lowercase()) {
             current = current.children.getOrPut(char.toString()) {
                 TrieNode(
                     char = char,
@@ -87,14 +87,33 @@ class HybridTrie {
 
     fun getTopRootChildren(maxResults: Int = 26): List<TrieNode> = getPredictions("", maxResults)
 
-    /** Complete traversal before ranking; one score for word completions and letter branches. */
-    fun getCompletions(prefix: String, limit: Int = 3, previousWord: String? = null, personalize: Boolean = true): List<String> {
-        val node = findNode(prefix) ?: return emptyList()
-        return node.getReachableWords(prefix, Int.MAX_VALUE).sortedWith(
-            compareByDescending<Pair<String, Int>> { wordScore(it.first, it.second, previousWord, personalize) }
-                .thenBy { it.first }
-        ).take(limit).map { it.first }
+    /** Merge saved words without modifying the public tree. Disabling learning removes
+     * even the letter paths contributed by a personal word. Rank each matching word once. */
+    fun predict(prefix: String, previousWord: String?, personalize: Boolean, limit: Int = 3): Prediction {
+        val key = prefix.lowercase()
+        val matches = mutableMapOf<String, Int>()
+        fun collect(node: TrieNode) {
+            node.word?.let { matches[it] = node.frequency }
+            node.children.values.forEach { if (it.char != null) collect(it) }
+        }
+        findNode(key)?.let { collect(it) }
+        if (personalize) userFrequencyBoosts.keys.forEach {
+            if (it.startsWith(key)) matches.putIfAbsent(it, 1)
+        }
+        val ranked = matches.map { (word, base) ->
+            word to wordScore(word, base, previousWord, personalize).coerceAtLeast(1)
+        }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+        val groups = ranked.filter { it.first.length > key.length }.groupBy { it.first[key.length] }
+        val scores = groups.mapValues { (_, words) -> words.sumOf { it.second } }
+        val peak = scores.values.maxOrNull() ?: 1
+        val branches = scores.map { (letter, score) ->
+            Branch(letter, score.toFloat() / peak, Category.forWord(groups.getValue(letter).first().first))
+        }.sortedWith(compareByDescending<Branch> { it.weight }.thenBy { it.letter })
+        return Prediction(branches, ranked.take(limit).map { it.first })
     }
+
+    fun getCompletions(prefix: String, limit: Int = 3, previousWord: String? = null, personalize: Boolean = true) =
+        predict(prefix, previousWord, personalize, limit).words
 
     private fun wordScore(word: String, base: Int, previous: String?, personalize: Boolean): Int =
         base + if (personalize) (userFrequencyBoosts[word] ?: 0) * 10 +

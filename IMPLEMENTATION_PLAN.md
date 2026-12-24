@@ -1,3 +1,5 @@
+> Historical flight prototype. The [one-finger keyboard strategy](STRATEGY.md) supersedes this document.
+
 # Keybrot implementation plan
 
 Created 21 November 2026. Status: M0–M2 have local build/editor evidence. M3 comparison tooling is implemented; its physical-device and five-person evaluation is blocked on access to phones and participants. Hosted CI execution remains pending.

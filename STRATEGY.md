@@ -1,34 +1,25 @@
-# STRATEGY: Z-TYPE NEON
+# One-finger typing
 
-## The Vision
-A "Super Cool," "Flashy," and "Insanely Powerful" single-finger input mechanism. It is an **Infinite Hallway** of thoughts where alphanumeric characters and conceptual pictograms are navigated via a Mandelbrot zoom.
+A person should be able to find a starting letter, narrow the choices and finish a word with one finger. Measure success by how easily people can write what they mean, correct an error and return to their conversation.
 
-## Key Design Decisions
-1. **OpenGL ES 3.0 over 2D Canvas:** Standard Android Canvas is too slow for high-velocity 3D zoom effects. OpenGL provides the "game-engine" feel required.
-2. **Hallway over Sphere:** A rotational sphere layout feels like a menu. The "Mandelbrot" vision requires forward-motion (depth) — an infinite hallway.
-3. **Transparency as Primary Requirement:** OS-level transparency on Android is brittle and must be treated as a primary technical requirement from day one.
+## Interaction priorities
 
-## Current execution plan
+- **Predictable starting positions.** Put letters and digits on a globe. Dragging follows the finger, flicking adds momentum and touching stops it. Return to a familiar orientation after completing a word.
+- **Only useful paths.** After a letter, show every continuation from the bundled and enabled personal dictionaries. Put likely choices near the prefix. Reinforce probability with size and line intensity so color is optional.
+- **Shortcuts with a tap equivalent.** Put up to three complete words at the edge. A flick in the indicated direction or a tap inserts the word and a space. Exact spelling, corrections and mode switching must remain accessible without timed gestures.
+- **Communication beyond spelling.** Use the same keyboard wheel for character sets and whole messages. People can save the phrases they actually use with family, carers and others.
+- **Control over personal data.** Keep learning local, optional and erasable. Private fields exclude learned choices and stored phrases.
 
-Follow the [implementation plan](IMPLEMENTATION_PLAN.md) for the next work: build and input/concept integration now have local evidence; the next gate is physical-device and new-user flight validation. The [status report](reports/project-status.html) records current evidence. The sphere remains the baseline, with a hallway setting for matched comparison using the [pilot protocol](docs/PILOT_PROTOCOL.md). No layout winner has been selected. The original phases below remain design references rather than a completion checklist.
+See the [typing guide](README.md), [input contract](docs/INPUT_AND_LEARNING.md) and [build guide](docs/DEVELOPMENT.md). The numbered design briefs and the [flight implementation plan](IMPLEMENTATION_PLAN.md) describe the earlier prototype.
 
-## The Roadmap
+## What to measure on a phone
 
-### Phase 1: The Engine ([01_foundation_engine.md](./01_foundation_engine.md))
-Build a fresh Android project with a focus on an **OpenGL ES 3.0** powered `InputMethodService`. Solve the transparency and render-loop first.
+Use a local draft with sample text. Start with learning off, then repeat with learning on. Record phone size, hand, key size, motion preference and spin sensitivity.
 
-### Phase 2: The Mind ([02_hybrid_brain.md](./02_hybrid_brain.md))
-Implement the Hybrid Trie. This is the "Insanely Powerful" part. It doesn't just predict words; it bridges the gap between text and concept.
+1. Find **L** and finish **like**, **look** and **love**. Compare tapping a suggestion with flicking. Check the text and trailing spaces.
+2. Rotate to a hidden letter. Try a slow drag, a fast flick and a stop. Record overshoots, mistaken taps and how often a restart is needed.
+3. Intentionally choose a wrong letter, undo it, then reset an unfinished word. Check that earlier words stay intact.
+4. Spell a new name with Keys. Accept it, then check whether the next attempt is easier with learning on.
+5. Switch to a care phrase and a travel phrase. Save a frequently used message and retrieve it from My phrases. Check that the label makes the complete message clear before selecting it.
 
-### Phase 3: The Physics ([03_infinite_hallway_physics.md](./03_infinite_hallway_physics.md))
-Code the "Dive." This is the hardest part. The steering and speed must feel like "Flying" through a 3D tunnel of data.
-
-### Phase 4: The Vibe ([04_neon_polish_theming.md](./04_neon_polish_theming.md))
-The "Flashy" part. Add the shaders, neon glows, and haptics. Make it skinnable.
-
-## Strategic Commands for Future-Me
-- **Performance is Everything:** If it drops below 60fps, it loses the "Super Cool" factor.
-- **Natural Pull:** Dragging "Down" should feel like pushing "Forward" into the depth.
-- **Concept Overlap:** The transition from Letters -> Icons should be seamless. If I type "Beach," the hallway shouldn't just offer 'e', it should offer a 🏖️ icon.
-
----
+Compare time per correct word, corrections, missed targets and reported effort across repeated attempts and the person's usual input method. Ask people who use communication aids about phrase wording, reach and fatigue. Automated editor tests establish text behavior. They cannot establish typing speed or comfort.

@@ -1,42 +1,43 @@
 package com.zooptype.ztype.engine
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
-import android.os.Handler
-import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
-import com.zooptype.ztype.debug.DebugOverlay
-import com.zooptype.ztype.gesture.GestureProcessor
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.zooptype.ztype.haptics.HapticEngine
-import com.zooptype.ztype.input.LearningPolicy
 import com.zooptype.ztype.input.InputController
 import com.zooptype.ztype.input.InputController.Action
-import com.zooptype.ztype.node.NodeLayoutEngine
+import com.zooptype.ztype.input.InputSnapshot
+import com.zooptype.ztype.input.Keyboard
+import com.zooptype.ztype.input.LearningPolicy
 import com.zooptype.ztype.persistence.UserDataRepository
-import com.zooptype.ztype.physics.DivePhysics
-import com.zooptype.ztype.theme.Theme
-import com.zooptype.ztype.theme.ThemeEngine
+import com.zooptype.ztype.sphere.Appearance
+import com.zooptype.ztype.sphere.SphereView
 import com.zooptype.ztype.trie.HybridTrie
 
-/** Main-thread editor/controller; GL thread owns all physics, gestures and rendering. */
 class ZTypeIMEService : InputMethodService() {
-    private val main = Handler(Looper.getMainLooper())
     private lateinit var controller: InputController
     private lateinit var trie: HybridTrie
     private lateinit var repo: UserDataRepository
-    private lateinit var glView: ZTypeGLSurfaceView
-    private lateinit var renderer: ZTypeRenderer
-    private lateinit var physics: DivePhysics
-    private lateinit var gestures: GestureProcessor
     private lateinit var haptics: HapticEngine
-    private lateinit var debug: DebugOverlay
-    private lateinit var themes: ThemeEngine
-    private lateinit var status: TextView
-    private lateinit var candidates: LinearLayout
+    private lateinit var sphere: SphereView
+    private lateinit var style: Appearance
+    private lateinit var shade: View
+    private lateinit var panel: LinearLayout
+    private lateinit var bar: LinearLayout
     private lateinit var keys: LinearLayout
+    private lateinit var footer: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var choices: LinearLayout
+    private data class Controls(val keyboard: Keyboard, val literal: Boolean, val symbols: Boolean, val uppercase: Boolean)
+    private var controls: Controls? = null
     private var literal = false
     private var symbols = false
     private var uppercase = false
@@ -100,153 +101,201 @@ class ZTypeIMEService : InputMethodService() {
         repo.preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
     }
 
-    override fun onCreateInputView(): View {
-        window?.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        physics = DivePhysics()
-        debug = DebugOverlay()
-        themes = ThemeEngine()
-        renderer = ZTypeRenderer(this, physics, NodeLayoutEngine(), debug)
-        gestures = GestureProcessor(physics, onSelectionLatency = { elapsed ->
-            if (com.zooptype.ztype.BuildConfig.DEBUG) android.util.Log.i("KeybrotMetrics", "selection_contact_ms=$elapsed")
-        }) { action, token ->
-            main.post {
-                val resolved = if (action is Action.Accept && action.word.isEmpty()) {
-                    Action.Accept(controller.snapshot().predictions.firstOrNull() ?: "")
-                } else action
-                dispatch(resolved, token)
-            }
-        }
-        renderer.gestureProcessor = gestures
-        renderer.themeEngine = themes
-        glView = ZTypeGLSurfaceView(this, renderer, gestures).apply { contentDescription = "Flight area" }
+    override fun onEvaluateFullscreenMode() = false
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val nav = insets.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-            view.setPadding(nav.left, 0, nav.right, nav.bottom)
+    override fun onCreateInputView(): View {
+        window.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        // Fill the available IME frame with a dismissible scrim. Only the panel
+        // counts towards host resizing (see onComputeInsets).
+        val root = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val height = MeasureSpec.getSize(heightMeasureSpec)
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            }
+        }.apply { orientation = LinearLayout.VERTICAL }
+        shade = View(this).apply {
+            contentDescription = "Dismiss keyboard"
+            setBackgroundColor(Color.BLACK)
+            setOnClickListener { requestHideSelf(0) }
+        }
+        root.addView(shade, LinearLayout.LayoutParams(-1, 0, 1f))
+        panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(panel, LinearLayout.LayoutParams(-1, -2))
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+            panel.setPadding(nav.left + dp(6), 0, nav.right + dp(6), nav.bottom + dp(4))
             insets
         }
-        val chrome = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(17, 27, 42))
-        }
-        status = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 14f; setPadding(dp(10), dp(4), dp(10), dp(4))
-        }
-        chrome.addView(status)
-        candidates = LinearLayout(this)
-        chrome.addView(HorizontalScrollView(this).apply { addView(candidates) })
-        var controls = LinearLayout(this)
-        chrome.addView(controls)
-        var controlCount = 0
-        fun control(label: String, run: () -> Unit) {
-            if (controlCount == 5) { controls = LinearLayout(this); chrome.addView(controls) }
-            controls.addView(button(label, run), LinearLayout.LayoutParams(0, dp(48), 1f))
-            controlCount++
-        }
-        control("Keep") { dispatch(Action.Commit) }
-        control("Space") { dispatch(Action.Space) }
-        control("Undo") { dispatch(Action.Undo) }
-        control("Clear") { dispatch(Action.Clear) }
-        control("More") { dispatch(Action.More) }
-        control("ABC / Flight") { literal = !literal; renderKeys() }
-        control("123 / abc") { symbols = !symbols; literal = true; renderKeys() }
-        control("Shift") { uppercase = !uppercase; renderKeys() }
-        control("Enter") { dispatch(Action.Enter) }
-        control("Keyboard") { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
-        root.addView(chrome)
-        root.addView(glView, LinearLayout.LayoutParams(-1, dp(220)))
-        keys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(17,27,42)) }
-        root.addView(keys)
-        renderKeys()
+        controls = null
+        bar = LinearLayout(this)
+        panel.addView(bar, -1, dp(48))
+        sphere = SphereView(this, ::dispatch, { requestHideSelf(0) }, { showKeys(true) })
+        panel.addView(sphere, -1, dp(350))
+        keys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(keys)
+        footer = LinearLayout(this)
+        panel.addView(footer, -1, dp(50))
         return root
     }
 
-    private fun button(label: String, run: () -> Unit) = Button(this).apply {
-        text = label; contentDescription = label; isAllCaps = false
-        minWidth = dp(48); minimumWidth = dp(48); textSize = 13f
-        setPadding(dp(4), 0, dp(4), 0)
-        setTextColor(Color.WHITE)
-        setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35,54,72)))
-        setOnClickListener { run() }
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (::panel.isInitialized && panel.isShown) {
+            val position = IntArray(2)
+            panel.getLocationInWindow(position)
+            outInsets.contentTopInsets = position[1]
+            outInsets.visibleTopInsets = position[1]
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
+        }
+    }
+
+    private fun LinearLayout.key(label: String, description: String = label, weight: Float = 1f,
+                                 accent: Boolean = false, run: () -> Unit) {
+        val palette = style.palette
+        val button = TextView(this@ZTypeIMEService).apply {
+            text = label
+            contentDescription = description
+            textSize = if (label.length == 1) 19f else 14f
+            gravity = Gravity.CENTER
+            setSingleLine()
+            setTextColor(if (accent) palette.background else Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(if (accent) palette.accent else palette.panel)
+                cornerRadius = dp(12).toFloat()
+            }
+            setOnClickListener { run() }
+        }
+        addView(button, LinearLayout.LayoutParams(0, -1, weight).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) })
+    }
+
+    private fun showKeys(enabled: Boolean) {
+        literal = enabled
+        symbols = false
+        publish()
     }
 
     private fun renderKeys() {
         keys.removeAllViews()
-        glView.visibility = if (literal) View.GONE else View.VISIBLE
         keys.visibility = if (literal) View.VISIBLE else View.GONE
-        val active = controller.snapshot().active && !literal
-        glView.queueEvent { renderer.setActive(active) }
+        sphere.visibility = if (literal) View.GONE else View.VISIBLE
         if (!literal) return
+        choices = LinearLayout(this)
+        keys.addView(choices, -1, dp(46))
         val rows = if (symbols) listOf("1234567890", ".,!?@#'\"-", ":;/()_+=") else listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         rows.forEach { chars ->
             val row = LinearLayout(this)
             chars.forEach { c ->
                 val text = if (uppercase && !symbols) c.uppercase() else c.toString()
-                row.addView(button(text) { dispatch(Action.Text(text)) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                row.key(text) { dispatch(Action.Text(text)) }
             }
-            keys.addView(row)
+            keys.addView(row, -1, dp(48))
         }
     }
 
     private fun dispatch(action: Action, token: Long = controller.snapshot().revision) {
-        check(Looper.myLooper() == Looper.getMainLooper())
-        currentInputConnection?.beginBatchEdit()
+        val connection = currentInputConnection ?: return
+        connection.beginBatchEdit()
         try {
-            if (controller.dispatch(action, token)) {
-                haptics.onNodeSelected()
-                if (action is Action.Select || action is Action.Accept || action is Action.Concept || action == Action.Commit || action == Action.Space || action == Action.Enter) persistLearning()
-                publish()
+            if (!controller.dispatch(action, token)) return
+            if (action is Action.Accept || action is Action.Phrase) haptics.onWordCommitted() else haptics.onNodeSelected()
+            if (action is Action.Accept || action is Action.Concept || action == Action.Commit ||
+                action == Action.Space || action == Action.Enter) persistLearning()
+            if (action is Action.Switch || action == Action.Clear) {
+                uppercase = false
+                literal = false
             }
-        } finally { currentInputConnection?.endBatchEdit() }
+            publish()
+        } finally { connection.endBatchEdit() }
     }
 
     private fun publish() {
-        if (!::glView.isInitialized) return
-        val snapshot = controller.snapshot()
-        status.text = if (snapshot.sensitive) "Private input • learning and suggestions off" else if (snapshot.prefix.isEmpty()) "Steer and hold • Swipe up: accept • Down: undo" else "Typing: ${snapshot.prefix} • Keep = exact text"
-        candidates.removeAllViews()
-        snapshot.predictions.forEach { word -> candidates.addView(button("Accept $word") { dispatch(Action.Accept(word)) }) }
-        snapshot.concepts.forEach { choice ->
-            candidates.addView(button("Append ${choice.text}") { dispatch(Action.Concept(choice.key)) })
+        if (!::sphere.isInitialized || !::style.isInitialized) return
+        val s = controller.snapshot()
+        sphere.show(s, style, uppercase)
+        if (!s.active) return
+        val config = Controls(s.keyboard, literal, symbols, uppercase)
+        if (controls != config) {
+            renderControls(s)
+            controls = config
         }
-        if (snapshot.predictions.isEmpty() && snapshot.concepts.isEmpty()) candidates.addView(TextView(this).apply { text = "Choices ${snapshot.page + 1}/${snapshot.pages} • More shows other letters"; setTextColor(Color.LTGRAY) })
-        glView.inputRevision = snapshot.revision
-        val flightActive = snapshot.active && !literal
-        glView.queueEvent {
-            gestures.cancel()
-            physics.reset()
-            renderer.snapshot = if (snapshot.sensitive) snapshot.copy(prefix = "") else snapshot
-            renderer.setActive(flightActive)
+        status.text = when {
+            s.sensitive -> "Private input"
+            s.prefix.isNotEmpty() -> s.prefix.takeLast(24)
+            literal -> "Exact input"
+            s.keyboard.keys.isEmpty() -> "Tap a phrase"
+            else -> "Flick to spin · Tap a key"
         }
+        if (literal) {
+            choices.removeAllViews()
+            s.predictions.forEach { word ->
+                choices.key(word, "Accept $word") { dispatch(Action.Accept(word), s.revision) }
+            }
+            s.concepts.forEach { choice ->
+                choices.key(choice.text, "Append ${choice.text}") { dispatch(Action.Concept(choice.key), s.revision) }
+            }
+        }
+    }
+
+    private fun renderControls(s: InputSnapshot) {
+        bar.removeAllViews()
+        if (literal) {
+            bar.key(if (symbols) "abc" else "123", "123 / abc") { symbols = !symbols; publish() }
+            bar.key("Clear") { dispatch(Action.Clear) }
+        } else {
+            val name = when (s.keyboard) {
+                Keyboard.BODY -> "Body"
+                Keyboard.CUSTOM -> "Phrases"
+                else -> s.keyboard.label
+            }
+            bar.key("◉  $name", "Keyboards", 2.4f) { sphere.toggleWheel() }
+        }
+        status = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 13f
+            setTextColor(style.palette.accent)
+        }
+        bar.addView(status, LinearLayout.LayoutParams(0, -1, 3.6f))
+        bar.key(if (literal) "Sphere" else "Keys", "Toggle keys", 1.4f) { showKeys(!literal) }
+        bar.key("⌨", "Keyboard") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+        renderKeys()
+        footer.removeAllViews()
+        footer.key("⇧", "Shift", accent = uppercase) { uppercase = !uppercase; publish() }
+        footer.key("⌫", "Undo") { dispatch(Action.Undo) }
+        footer.key("Space", weight = 1.8f, accent = true) { dispatch(Action.Space) }
+        footer.key("Keep", weight = 1.2f) { dispatch(Action.Commit) }
+        footer.key("↵", "Enter") { dispatch(Action.Enter) }
+        footer.key("⌄", "Hide") { requestHideSelf(0) }
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
         editorInfo = info
-        configureLearning()
-        controller.start()
-        literal = false; symbols = false; uppercase = false
-        if (::keys.isInitialized) renderKeys()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         editorInfo = info
         configureLearning()
-        controller.start()
-        controller.density = repo.getMaxVisibleNodes()
+        val prefs = repo.preferences
+        val type = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
+        val initial = when (type) {
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE -> Keyboard.NUMBERS
+            else -> Keyboard.named(prefs.getString("keyboard", null))
+        }
+        controller.start(initial, prefs.getString("phrases", null) ?: Keyboard.DEFAULT_PHRASES)
+        literal = false
+        uppercase = false
+        symbols = false
         haptics.isEnabled = repo.getHapticsEnabled()
         haptics.intensity = repo.getHapticIntensity()
-        glView.onResume()
-        val theme = runCatching { Theme.valueOf(repo.getThemeName()) }.getOrDefault(Theme.CYBER_LUMINESCENT)
-        val showDebug = repo.getDebugOverlay()
-        val hallway = repo.preferences.getString("spatial_layout", "sphere") == "hallway"
-        val reducedMotion = repo.preferences.getBoolean("reduced_motion", false)
-        glView.queueEvent {
-            physics.fullReset(); themes.currentTheme = theme; debug.setEnabled(showDebug)
-            renderer.hallwayMode = hallway; renderer.reducedMotion = reducedMotion
-        }
+        controls = null
+        style = Appearance(prefs)
+        panel.setBackgroundColor(style.palette.background)
+        val screen = resources.configuration.screenHeightDp
+        sphere.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(style.size, (screen * 0.78f).toInt() - 110).coerceAtLeast(150)))
+        shade.animate().cancel()
+        shade.alpha = if (style.reduced) style.dim else 0f
+        shade.animate().alpha(style.dim).setDuration(if (style.reduced) 0 else 180).start()
         publish()
     }
 
@@ -259,11 +308,10 @@ class ZTypeIMEService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         controller.stop(); publish()
-        if (::glView.isInitialized) glView.onPause()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onFinishInput() { controller.stop(); publish(); super.onFinishInput() }
-    override fun onDestroy() { repo.preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener); haptics.release(); main.removeCallbacksAndMessages(null); super.onDestroy() }
+    override fun onDestroy() { repo.preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener); haptics.release(); super.onDestroy() }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

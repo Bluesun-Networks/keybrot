@@ -1,38 +1,23 @@
-# Input and learning contract
+# Input and learning
 
-Keybrot is an experimental English input pilot with 1,006 bundled words and 47 concept entries in 10 suites. Unknown text stays reachable through the literal keys. Flight is a layout experiment, not a measured typing-speed improvement.
+## One-finger input
 
-## Text controls
+The IME reserves the keyboard panel's height and shades the rest of the host window. Tapping the shaded region dismisses the keyboard. The host keeps the current text. A drag rotates a rigid globe around screen axes. Release velocity sets the spin, which decays over time. Reduced motion keeps direct dragging and disables coasting and transitions.
 
-| Control | Effect |
-| --- | --- |
-| Steer, hold, lift | Select one flight letter or concept per contact |
-| Keep | Commit exactly the unfinished text, without a space |
-| Accept word / quick swipe up | Commit the displayed candidate, without a space |
-| Space | Commit unfinished text and append one space |
-| Undo / quick swipe down | Remove one code point from unfinished text; remove one grapheme or selection from committed text |
-| Clear | Remove only unfinished text |
-| Append emoji | Append the full emoji, separated from its trigger word by a space; an existing Space is reused |
-| More | Page through omitted choices; density never removes letters |
-| ABC / Flight | Toggle between flight and literal keys |
-| 123 / abc, Shift | Switch symbols or letter case in the literal keys |
-| Enter | Perform the editor's requested action, or add a newline |
-| Keyboard | Open Android's keyboard picker |
+In Letters and ABC 123, tapping an initial letter sets an Android composing span. Tap a continuation or swipe toward one of three word positions. The best candidate is above the prefix, the second is upper left and the third is upper right. Tapping a word has the same effect. A single commit replaces the composing span with the selected spelling followed by one space. The next word begins on the original globe. An exact word can still have longer continuations.
 
-Reaching a dictionary word does not commit it. For example, `he` stays unfinished while entering `hello`. Moving the cursor finishes the old composition; a new edit uses the current host selection. Leaving the editor also finishes composition. These implicit finishes do not collect word counts. The literal keys cover English letters and a basic symbol set, not every Unicode character or specialized field behavior.
+**Keep** or a tap on the central prefix commits exact text. **Space** also inserts a space. **Keys** opens a literal keyboard with a symbol page, including punctuation and digits. Emoji choices on this page append the full sequence to its trigger word with a separator. **Enter** uses the host action or inserts a newline. Undo edits the prefix, then the selection or last committed grapheme. Down clears only the unfinished span. Moving the cursor or leaving an editor finishes composition without learning it.
 
-## Ownership and ranking
+An upward hold opens a mode wheel. Changing modes preserves the composing span. Numbers and Hex permit unrestricted sequences of their own digits. Body & feelings, Travel and My phrases insert complete messages followed by a space. Switching to a phrase board and choosing a tile preserves unfinished text and separates it from the message. Custom phrases are saved separately in settings.
 
-The main-thread InputController owns composition, commits and learning. GL receives detached snapshots and returns revision-stamped choices. Old sessions and duplicate callbacks cannot commit against a newer revision. Physics, touch processing and rendering run on the GL thread.
+## Ranking and display
 
-A completed word's score is its bundled frequency + 10 × accepted word count + 5 × count following the previous accepted word. Completions rank the full prefix subtree before taking the top three; letter branches sum descendant scores, including concept frequencies. Ties are lexical. Each explicit accepted word contributes at most one transition. Unknown alphabetic words can accumulate counts, but are not automatically added to the bundled prediction dictionary.
+The input controller owns composition and learning on the IME main thread. The sphere draws from a revision-stamped snapshot and uses the same projected targets for touch and accessibility. Old callbacks cannot select against a newer snapshot.
 
-## Privacy controls
+For every matching word the score is the bundled frequency plus 10 times the personal count plus 5 times its count after the previous accepted word. New user spellings start at base 1. The three highest scoring words are shown, with alphabetical tie breaking. A branch sums the scores of its words, excluding emoji. Distance, key size and connection intensity use the branch score relative to the highest branch score. A branch takes the category of its top word. The settings legend explains the categories. Unclassified words use a neutral color.
 
-Learning on collects local counts of explicitly accepted alphabetic words and successive word pairs. It applies these counts to rankings. Learning off stops collection, personal ranking and writes of learned counts; previously saved counts remain so they can be reused if learning is enabled again. **Erase learned words** clears saved and live counts. A generation check prevents an older in-memory copy from writing them back.
+## Privacy
 
-Password, visible-password, web-password, numeric-password and fields requesting no personalized learning disable collection and application of learned scores. They hide predictions and the composing display, and use a fixed alphabet order in flight. Android controls password masking in the host field.
+With learning enabled the IME saves accepted English spellings and word pairs to local app preferences. Phrase tiles do not train predictions. Disabling learning removes personal words, weights and context from predictions and stops saving new counts. Re-enabling restores saved counts. Erase removes the stored counts and in-memory personal paths. A generation check prevents stale writes. The app requests no Internet permission, and preferences are excluded from backup.
 
-Data stays in the app's private preferences. No Internet permission is requested. Manifest backup settings and cloud/device-transfer rules exclude preferences; vendor-specific behavior still belongs in physical-device validation. There is no cloud sync implementation. Debug frame/selection metrics contain timing and layout only, never typed text. The optional debug overlay is suppressed for private composing text.
-
-Learning and erasure take effect while the service is alive. Theme, density, layout, reduced motion and haptic settings apply when the input view next opens. Turning haptics off or setting intensity to zero disables selection feedback.
+Password and no-personalized-learning fields have a fixed layout, no phrase boards, no displayed prefix, no suggestions and no learning. The host controls password masking. Settings apply when the keyboard reopens. Learning and erasure also take effect during an input session.

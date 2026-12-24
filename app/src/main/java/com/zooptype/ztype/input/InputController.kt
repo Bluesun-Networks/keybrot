@@ -1,9 +1,11 @@
 package com.zooptype.ztype.input
 
+import com.zooptype.ztype.trie.Branch
+import com.zooptype.ztype.trie.Category
 import com.zooptype.ztype.trie.HybridTrie
 import com.zooptype.ztype.trie.NodeType
 
-/** The only owner of text/navigation state. Called exclusively by the IME main thread. */
+/** Single owner of the Android composing span. Every gesture belongs to one revision. */
 class InputController(private val trie: HybridTrie, private val editor: Editor) {
     interface Editor {
         fun compose(text: String): Boolean
@@ -16,38 +18,61 @@ class InputController(private val trie: HybridTrie, private val editor: Editor) 
     sealed interface Action {
         data class Text(val text: String) : Action
         data class Accept(val word: String) : Action
-        data class Select(val key: String) : Action
+        data class Select(val key: String, val uppercase: Boolean = false) : Action
         data class Concept(val key: String) : Action
+        data class Switch(val keyboard: Keyboard) : Action
+        data class Phrase(val text: String) : Action
         data object Commit : Action
         data object Space : Action
         data object Undo : Action
         data object Clear : Action
-        data object More : Action
         data object Enter : Action
     }
 
     private var prefix = ""
     private var revision = 0L
+    private var cached: InputSnapshot? = null
     private var active = false
-    private var page = 0
+    private var keyboard = Keyboard.MIXED
+    private var custom = Keyboard.DEFAULT_PHRASES
     private var previousWord: String? = null
     private var conceptWord: String? = null
-    private var conceptNeedsSpace = false
+    private var needsSpace = false
     private var learning = true
     private var sensitive = false
-    var density = 26
-        set(value) { field = value.coerceAtLeast(1); page = 0; revision++ }
 
-    fun start() { prefix = ""; page = 0; previousWord = null; conceptWord = null; active = true; revision++ }
-    fun setLearning(enabled: Boolean, privateField: Boolean = false) {
-        learning = enabled && !privateField; sensitive = privateField
-        previousWord = null; conceptWord = null; revision++
+    fun start(initial: Keyboard = Keyboard.MIXED, phrases: String = Keyboard.DEFAULT_PHRASES) {
+        keyboard = if (sensitive && initial.keys.isEmpty()) Keyboard.MIXED else initial
+        custom = phrases
+        prefix = ""
+        clearContext()
+        active = true
+        revision++
     }
-    fun eraseLearning() { trie.clearLearning(); previousWord = null; conceptWord = null; revision++ }
-    private fun recordWord(word: String) {
+
+    private fun clearContext() {
+        previousWord = null
+        conceptWord = null
+        needsSpace = false
+    }
+
+    fun setLearning(enabled: Boolean, privateField: Boolean = false) {
+        learning = enabled && !privateField
+        sensitive = privateField
+        clearContext()
+        revision++
+    }
+
+    fun eraseLearning() {
+        trie.clearLearning()
+        clearContext()
+        revision++
+    }
+
+    private fun recordWord(word: String, space: Boolean) {
         conceptWord = word.lowercase()
-        conceptNeedsSpace = true
-        if (word.isNotEmpty() && word.all { it.isLetter() }) {
+        needsSpace = !space
+        if (keyboard.predicts && word.isNotEmpty() && word.all { it.lowercaseChar() in 'a'..'z' }) {
             if (learning) {
                 trie.boostFrequency(word)
                 previousWord?.let { trie.recordBigram(it, word) }
@@ -55,71 +80,81 @@ class InputController(private val trie: HybridTrie, private val editor: Editor) 
             previousWord = word.lowercase()
         } else previousWord = null
     }
-    fun stop() { editor.finish(); prefix = ""; active = false; revision++ }
-    fun cursorMoved() { editor.finish(); prefix = ""; page = 0; previousWord = null; conceptWord = null; revision++ }
 
-    fun snapshot(): InputSnapshot {
-        val concepts = if (sensitive) emptyList() else
-            trie.findNode(prefix.ifEmpty { conceptWord ?: "" })?.children?.values
-                ?.filter { it.type == NodeType.CONCEPT }
-                ?.sortedWith(compareByDescending<com.zooptype.ztype.trie.TrieNode> { it.frequency }.thenBy { it.conceptLabel })
-                ?.map { RenderChoice("concept:${it.conceptLabel}", null, it.conceptEmoji ?: "", NodeType.CONCEPT) }
-                ?: emptyList()
-        // Private fields must not expose the prefix through changing node order either.
-        val predicted = if (sensitive) emptyList() else
-            trie.getPredictions(prefix, 100, previousWord, learning).mapNotNull { it.char }
-        val letters = (predicted + ('a'..'z')).distinct().map { char ->
-            RenderChoice(char.toString(), char, char.toString(), NodeType.ALPHABET)
-        }
-        val choices = concepts + letters
-        val pages = (choices.size + density - 1) / density
-        page %= pages.coerceAtLeast(1)
-        val nodes = choices.drop(page * density).take(density)
-        val predictions = if (prefix.isEmpty() || sensitive) emptyList() else
-            trie.getCompletions(prefix, 3, previousWord, learning).map { prefix + it.drop(prefix.length) }
-        return InputSnapshot(revision, prefix, nodes, predictions, page, pages, active, concepts, sensitive)
+    fun stop() {
+        if (active) cursorMoved()
+        active = false
     }
 
-    /** Revision tokens reject stale GL callbacks, duplicate selections and old editor sessions. */
+    fun cursorMoved() {
+        editor.finish()
+        prefix = ""
+        clearContext()
+        revision++
+    }
+
+    fun snapshot(): InputSnapshot {
+        cached?.takeIf { it.revision == revision }?.let { return it }
+        val predicting = keyboard.predicts && !sensitive && prefix.all { it.isLetter() }
+        val prediction = if (predicting && prefix.isNotEmpty()) trie.predict(prefix, previousWord, learning) else null
+        val concepts = if (!predicting) emptyList() else
+            trie.findNode(prefix.ifEmpty { conceptWord ?: "" })?.children?.values
+                ?.filter { it.type == NodeType.CONCEPT }
+                ?.sortedByDescending { it.frequency }
+                ?.map { ConceptChoice("concept:${it.conceptLabel}", it.conceptEmoji.orEmpty()) }.orEmpty()
+        return InputSnapshot(
+            revision, prefix, keyboard, active, sensitive, prediction != null,
+            prediction?.branches ?: keyboard.keys.map { Branch(it, 1f, Category.GENERAL) },
+            prediction?.words.orEmpty().map { prefix + it.drop(prefix.length) },
+            concepts, if (sensitive) emptyList() else keyboard.phrases(custom)
+        ).also { cached = it }
+    }
+
     fun dispatch(action: Action, expectedRevision: Long = revision): Boolean {
         if (!active || expectedRevision != revision) return false
         when (action) {
+            is Action.Switch -> {
+                if (sensitive && action.keyboard.keys.isEmpty()) return false
+                keyboard = action.keyboard
+            }
             is Action.Text -> {
-                if (action.text.isEmpty()) return false
-                if (!editor.compose(prefix + action.text)) return false
+                if (action.text.isEmpty() || !editor.compose(prefix + action.text)) return false
                 prefix += action.text
                 conceptWord = null
-                page = 0
             }
             is Action.Select -> {
-                val node = snapshot().nodes.find { it.key == action.key } ?: return false
-                return dispatch(if (node.type == NodeType.CONCEPT) Action.Concept(node.key) else Action.Text(node.text), expectedRevision)
+                val key = snapshot().nodes.find { it.letter.toString() == action.key } ?: return false
+                val text = if (action.uppercase) key.letter.uppercase() else action.key
+                return dispatch(Action.Text(text), expectedRevision)
             }
-            is Action.Accept -> {
-                if (action.word !in snapshot().predictions || prefix.isEmpty()) return false
-                if (!editor.commit(action.word)) return false
-                recordWord(action.word)
-                prefix = ""; page = 0
+            is Action.Accept, Action.Commit, Action.Space, Action.Enter -> {
+                if (action is Action.Accept && action.word !in snapshot().predictions) return false
+                if (action == Action.Commit && prefix.isEmpty()) return false
+                val word = if (action is Action.Accept) action.word else prefix
+                val space = action is Action.Accept || action == Action.Space
+                val text = word + if (space) " " else ""
+                if (text.isNotEmpty() && !editor.commit(text)) return false
+                if (word.isNotEmpty()) recordWord(word, space) else needsSpace = false
+                prefix = ""
+                if (action == Action.Enter) {
+                    clearContext()
+                    editor.enter()
+                }
             }
-            Action.Commit -> {
-                if (prefix.isEmpty()) return false
-                if (!editor.commit(prefix)) return false
-                recordWord(prefix)
-                prefix = ""; page = 0
-            }
-            Action.Space -> {
-                if (!editor.commit(prefix + " ")) return false
-                if (prefix.isNotEmpty()) recordWord(prefix)
-                conceptNeedsSpace = false
-                prefix = ""; page = 0
-            }
-            is Action.Concept -> {
-                val concept = snapshot().concepts.find { it.key == action.key } ?: return false
-                val addition = if (prefix.isNotEmpty()) "$prefix ${concept.text}"
-                    else (if (conceptNeedsSpace) " " else "") + concept.text
-                if (!editor.commit(addition)) return false
-                if (prefix.isNotEmpty()) recordWord(prefix)
-                prefix = ""; page = 0; conceptWord = null; previousWord = null
+            is Action.Phrase, is Action.Concept -> {
+                val addition = when (action) {
+                    is Action.Phrase -> {
+                        if (action.text !in snapshot().phrases) return false
+                        action.text + " "
+                    }
+                    is Action.Concept -> snapshot().concepts.find { it.key == action.key }?.text ?: return false
+                    else -> error("Unexpected insertion")
+                }
+                val separator = if (prefix.isNotEmpty() || needsSpace) " " else ""
+                if (!editor.commit(prefix + separator + addition)) return false
+                if (prefix.isNotEmpty() && action is Action.Concept) recordWord(prefix, false)
+                prefix = ""
+                clearContext()
             }
             Action.Undo -> {
                 if (prefix.isEmpty()) editor.deletePrevious() else {
@@ -127,21 +162,12 @@ class InputController(private val trie: HybridTrie, private val editor: Editor) 
                     if (!editor.compose(shorter)) return false
                     prefix = shorter
                 }
-                conceptWord = null; previousWord = null
-                page = 0
+                clearContext()
             }
             Action.Clear -> {
-                if (prefix.isEmpty()) return false
-                if (!editor.compose("")) return false
-                conceptWord = null; previousWord = null
-                prefix = ""; page = 0
-            }
-            Action.More -> page++
-            Action.Enter -> {
-                if (prefix.isNotEmpty() && !editor.commit(prefix)) return false
-                if (prefix.isNotEmpty()) recordWord(prefix)
-                prefix = ""; page = 0; conceptWord = null; previousWord = null
-                editor.enter()
+                if (prefix.isNotEmpty() && !editor.compose("")) return false
+                clearContext()
+                prefix = ""
             }
         }
         revision++
@@ -149,20 +175,17 @@ class InputController(private val trie: HybridTrie, private val editor: Editor) 
     }
 }
 
-/** Detached immutable values; the GL thread never reads the mutable trie or editor. */
-data class RenderChoice(val key: String, val char: Char?, val text: String, val type: NodeType) {
-    fun displayChar(): Char = char ?: ' '
-    fun displayString(): String = text
-}
+data class ConceptChoice(val key: String, val text: String)
 
 data class InputSnapshot(
-    val revision: Long = 0,
-    val prefix: String = "",
-    val nodes: List<RenderChoice> = emptyList(),
-    val predictions: List<String> = emptyList(),
-    val page: Int = 0,
-    val pages: Int = 1,
-    val active: Boolean = false,
-    val concepts: List<RenderChoice> = emptyList(),
-    val sensitive: Boolean = false
+    val revision: Long,
+    val prefix: String,
+    val keyboard: Keyboard,
+    val active: Boolean,
+    val sensitive: Boolean,
+    val focused: Boolean,
+    val nodes: List<Branch>,
+    val predictions: List<String>,
+    val concepts: List<ConceptChoice>,
+    val phrases: List<String>
 )

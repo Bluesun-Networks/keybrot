@@ -6,5 +6,7 @@
 # Keep Room entities
 -keep class com.zooptype.ztype.persistence.** { *; }
 
-# Keep OpenGL shader code (loaded as strings)
--keep class com.zooptype.ztype.engine.shaders.** { *; }
+# Dictionary and concept assets are deserialized by field name.
+-keep class com.zooptype.ztype.trie.DictionaryEntry { *; }
+-keep class com.zooptype.ztype.trie.ConceptSuite { *; }
+-keep class com.zooptype.ztype.trie.ConceptNode { *; }

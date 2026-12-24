@@ -1,3 +1,5 @@
+> Historical flight prototype. The [one-finger keyboard strategy](../STRATEGY.md) supersedes this document.
+
 # Flight pilot protocol
 
 Use the pilot to decide whether Keybrot's single-finger flight is understandable and worth developing. The current build supports explicit text and concept input; it has not established a speed, accessibility or comfort advantage. The next external gate needs **two physical Android phones and five people who have not used Keybrot**. Emulator evidence cannot supply those results.

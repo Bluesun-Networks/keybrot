@@ -1,244 +1,214 @@
 package com.zooptype.ztype.settings
 
 import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
-import android.widget.TextView
+import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
-import com.zooptype.ztype.persistence.UserDataRepository
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.zooptype.ztype.R
-import com.zooptype.ztype.theme.Theme
+import com.zooptype.ztype.input.Keyboard
+import com.zooptype.ztype.persistence.UserDataRepository
+import com.zooptype.ztype.sphere.Appearance
+import com.zooptype.ztype.sphere.Palette
+import com.zooptype.ztype.trie.Category
 
-/**
- * Settings Activity for Keybrot.
- *
- * Launched from the app icon. Provides configuration for:
- * - Theme selection
- * - Node density
- * - Haptic intensity
- * - Adaptive learning toggle
- * - Debug overlay toggle
- * - IME setup instructions
- *
- * This Activity uses Keybrot as its input method — dogfooding!
- */
 class ZTypeSettingsActivity : AppCompatActivity() {
+    private lateinit var prefs: SharedPreferences
+    private lateinit var column: LinearLayout
+    private val palette = Palette.CYBER_LUMINESCENT
+    private val muted = 0xffb2c8d5.toInt()
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val prefs = UserDataRepository(this).preferences
-
-        // Build the UI programmatically (keeping it simple for v1)
-        val scrollView = ScrollView(this).apply {
-            setPadding(32, 32, 32, 32)
+        val repo = UserDataRepository(this)
+        prefs = repo.preferences
+        val scroll = ScrollView(this).apply { setBackgroundColor(palette.background) }
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
         }
-
-        val layout = LinearLayout(this).apply {
+        column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 16)
+            setPadding(dp(21), dp(20), dp(21), dp(42))
+            isFocusableInTouchMode = true
+        }
+        scroll.addView(column)
+        setContentView(scroll)
+        column.requestFocus()
+
+        copy("K E Y B R O T    /    K E Y B O A R D", 12, palette.accent)
+        copy("Type with one finger", 30, Color.WHITE)
+        copy("Flick the sphere to turn it. Tap a letter, then follow the lines or flick toward a word to finish it with a space.")
+        command("Enable Keybrot") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        command("Choose keyboard") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+        column.addView(field("Try Keybrot here").apply { isSingleLine = true })
+        copy("Swipe down to reset. Swipe left while spelling to undo. Swipe up and hold, or tap the mode name, to switch keyboards. Use Keys for any spelling. Tap the dimmed screen to close.")
+
+        section("Starting keyboard")
+        options("keyboard", Keyboard.MIXED.name, Keyboard.entries.map { it.name to it.label })
+        copy("Numeric fields open Numbers. Private fields hide phrase boards and personal suggestions.")
+        section("My phrases")
+        copy("Enter up to eight phrases, one per line. Each tile inserts the full phrase and a space.")
+        val phrases = field("Your phrases").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            setText(prefs.getString("phrases", Keyboard.DEFAULT_PHRASES))
+            minLines = 3
+            id = android.R.id.edit
+        }
+        column.addView(phrases)
+        command("Save phrases") {
+            val items = Keyboard.CUSTOM.phrases(phrases.text.toString())
+            when {
+                items.size > 8 -> phrases.error = "Use eight phrases or fewer"
+                items.any { it.length > 48 } -> phrases.error = "Use up to 48 characters per phrase"
+                else -> {
+                    prefs.edit().putString("phrases", items.joinToString("\n")).apply()
+                    Toast.makeText(this, "Phrases saved", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
-        // --- Header ---
-        layout.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 32f
-            setTextColor(0xFF00FFFF.toInt())
-            setPadding(0, 0, 0, 16)
-        })
+        section("Appearance")
+        copy("Open the keyboard again to see your changes.")
+        options("theme", palette.name, Palette.entries.map { it.name to it.title })
+        slider("Sphere height", "sphere_height", 260, 480, 350, " dp")
+        slider("Key size", "key_scale", 85, 115, 100)
+        slider("Background dimming", "dimming", 0, 90, 52)
+        slider("Glow", "glow", 0, 100, 70)
+        toggle("Globe grid", "grid")
+        toggle("Connecting lines", "links")
+        toggle("Word category colors", "categories")
+        copy("Each line takes the color of its top word. Brighter, thicker lines mean more likely letters.")
+        val colors = Appearance(prefs)
+        Category.entries.chunked(2).forEach { pair ->
+            val row = LinearLayout(this)
+            pair.forEach { category ->
+                row.addView(TextView(this).apply {
+                    text = getString(R.string.category_key, category.label)
+                    textSize = 15f
+                    setTextColor(colors.categoryColor(category))
+                }, LinearLayout.LayoutParams(0, dp(30), 1f))
+            }
+            column.addView(row)
+        }
 
-        layout.addView(TextView(this).apply {
-            text = "The Mandelbrot Keyboard"
+        section("Motion & touch")
+        slider("Spin sensitivity", "spin", 40, 180, 100)
+        toggle("Reduced motion", "reduced_motion", false)
+        toggle("Haptic feedback", "haptics_enabled")
+        slider("Haptic strength", "haptic_intensity", 0, 100, 80)
+
+        section("Personal dictionary")
+        toggle("Learn from accepted words", "adaptive_learning")
+        copy("Keybrot saves accepted English spellings and word pairs on this device. Turn learning off to stop saving and using them. Erasing learned words leaves your phrase tiles intact.")
+        command("Erase learned words") {
+            repo.clearLearningData()
+            Toast.makeText(this, "Learning data erased", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun field(hintText: String) = EditText(this).apply {
+        hint = hintText
+        setHintTextColor(muted)
+        setTextColor(Color.WHITE)
+        background = rounded(palette.panel)
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+    }
+
+    private fun section(title: String) {
+        copy(title, 22, palette.accent).setPadding(0, dp(26), 0, dp(8))
+    }
+
+    private fun copy(value: String, size: Int = 15, color: Int = muted) = TextView(this).apply {
+        text = value
+        textSize = size.toFloat()
+        setTextColor(color)
+        setLineSpacing(dp(3).toFloat(), 1f)
+        setPadding(0, dp(7), 0, dp(10))
+        column.addView(this)
+    }
+
+    private fun rounded(color: Int) = GradientDrawable().apply {
+        cornerRadius = dp(14).toFloat()
+        setColor(color)
+    }
+
+    private fun command(title: String, action: () -> Unit) {
+        column.addView(Button(this).apply {
+            text = title
+            isAllCaps = false
+            setTextColor(palette.background)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(palette.accent)
+            setOnClickListener { action() }
+        }, -1, dp(56))
+    }
+
+    private fun options(key: String, default: String, items: List<Pair<String, String>>) {
+        val buttons = mutableMapOf<String, TextView>()
+        fun select(value: String?) = buttons.forEach { (id, button) ->
+            button.isSelected = id == value
+            button.background = rounded(if (button.isSelected) palette.accent else palette.panel)
+            button.setTextColor(if (button.isSelected) palette.background else Color.WHITE)
+        }
+        items.chunked(3).forEach { group ->
+            val row = LinearLayout(this)
+            group.forEach { (id, title) ->
+                val button = TextView(this).apply {
+                    text = title
+                    gravity = Gravity.CENTER
+                    setOnClickListener {
+                        prefs.edit().putString(key, id).apply()
+                        select(id)
+                    }
+                }
+                buttons[id] = button
+                row.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) })
+            }
+            column.addView(row)
+        }
+        select(prefs.getString(key, default))
+    }
+
+    private fun toggle(title: String, key: String, default: Boolean = true) {
+        column.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
+            text = title
             textSize = 16f
-            setTextColor(0xAAFFFFFF.toInt())
-            setPadding(0, 0, 0, 32)
-        })
-
-        // --- IME Setup Section ---
-        layout.addView(sectionHeader("Setup"))
-
-        layout.addView(Button(this).apply {
-            text = "Enable Keybrot in System Settings"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            }
-        })
-
-        layout.addView(Button(this).apply {
-            text = "Switch to Keybrot"
-            setOnClickListener {
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showInputMethodPicker()
-            }
-        })
-
-        layout.addView(spacer())
-
-        // --- Theme Section ---
-        layout.addView(sectionHeader(getString(R.string.settings_category_appearance)))
-
-        val themes = Theme.values()
-        val themeNames = arrayOf(
-            getString(R.string.settings_theme_cyber),
-            getString(R.string.settings_theme_glass),
-            getString(R.string.settings_theme_solar)
-        )
-
-        val currentTheme = prefs.getString("theme", Theme.CYBER_LUMINESCENT.name)
-        for ((i, theme) in themes.withIndex()) {
-            layout.addView(Button(this).apply {
-                text = themeNames[i]
-                alpha = if (theme.name == currentTheme) 1f else 0.5f
-                setOnClickListener {
-                    prefs.edit().putString("theme", theme.name).apply()
-                    recreate() // Refresh to show selection
-                }
-            })
-        }
-
-        layout.addView(spacer())
-
-        // --- Node Density Section ---
-        layout.addView(sectionHeader(getString(R.string.settings_node_density)))
-
-        val densityOptions = arrayOf(
-            "minimal" to getString(R.string.settings_node_density_minimal),
-            "standard" to getString(R.string.settings_node_density_standard),
-            "full" to getString(R.string.settings_node_density_full)
-        )
-
-        val currentDensity = prefs.getString("node_density", "standard")
-        for ((key, label) in densityOptions) {
-            layout.addView(Button(this).apply {
-                text = label
-                alpha = if (key == currentDensity) 1f else 0.5f
-                setOnClickListener {
-                    prefs.edit().putString("node_density", key).apply()
-                    recreate()
-                }
-            })
-        }
-
-        layout.addView(spacer())
-
-        // --- Haptics Section ---
-        layout.addView(sectionHeader(getString(R.string.settings_category_input)))
-
-        layout.addView(switchSetting(
-            getString(R.string.settings_haptics),
-            "haptics_enabled",
-            true
-        ))
-
-        layout.addView(TextView(this).apply {
-            text = getString(R.string.settings_haptic_intensity)
-            setPadding(0, 16, 0, 8)
-        })
-
-        layout.addView(SeekBar(this).apply {
-            max = 100
-            progress = prefs.getInt("haptic_intensity", 80)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) prefs.edit().putInt("haptic_intensity", progress).apply()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
-        })
-
-        layout.addView(spacer())
-
-        // --- Learning Section ---
-        layout.addView(switchSetting(
-            getString(R.string.settings_adaptive_learning),
-            "adaptive_learning",
-            true
-        ))
-        layout.addView(TextView(this).apply {
-            text = "Learning stays on this device. Turning it off stops learning and personal suggestions, but keeps saved counts. Erase removes those counts. Password fields never use or collect them."
-            setPadding(0, 12, 0, 12)
-        })
-
-        layout.addView(spacer())
-
-        layout.addView(Button(this).apply {
-            text = "Erase learned words"
-            setOnClickListener {
-                UserDataRepository(this@ZTypeSettingsActivity).clearLearningData()
-                android.widget.Toast.makeText(this@ZTypeSettingsActivity, "Learning data erased", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        })
-
-        // --- Developer Section ---
-        layout.addView(sectionHeader(getString(R.string.settings_category_developer)))
-
-        layout.addView(switchSetting(
-            getString(R.string.settings_debug_overlay),
-            "debug_overlay",
-            true
-        ))
-
-        layout.addView(sectionHeader("Flight experiment"))
-        layout.addView(TextView(this).apply {
-            text = "Reopen the keyboard after changing layout, theme, density, motion or haptics. Reduced motion removes forward zoom and node travel."
-        })
-        for (mode in listOf("sphere", "hallway")) {
-            layout.addView(Button(this).apply {
-                text = "Layout: $mode"
-                alpha = if (prefs.getString("spatial_layout", "sphere") == mode) 1f else 0.5f
-                setOnClickListener { prefs.edit().putString("spatial_layout", mode).apply(); recreate() }
-            })
-        }
-        layout.addView(switchSetting("Reduced motion", "reduced_motion", false))
-
-        // --- Test Input Field ---
-        layout.addView(spacer())
-        layout.addView(sectionHeader("Test Input"))
-        layout.addView(TextView(this).apply {
-            text = "Tap below to test Keybrot:"
-            setPadding(0, 0, 0, 8)
-        })
-
-        layout.addView(android.widget.EditText(this).apply {
-            hint = "Type here with Keybrot..."
-            setPadding(16, 16, 16, 16)
-            minHeight = 120
-        })
-
-        scrollView.addView(layout)
-        setContentView(scrollView)
-    }
-
-    private fun sectionHeader(text: String): TextView {
-        return TextView(this).apply {
-            this.text = text
-            textSize = 20f
-            setTextColor(0xFF00FFFF.toInt())
-            setPadding(0, 24, 0, 8)
-        }
-    }
-
-    private fun spacer(): android.view.View {
-        return android.view.View(this).apply {
-            minimumHeight = 24
-        }
-    }
-
-    private fun switchSetting(label: String, key: String, default: Boolean): Switch {
-        val prefs = UserDataRepository(this).preferences
-        return Switch(this).apply {
-            text = label
+            setTextColor(Color.WHITE)
             isChecked = prefs.getBoolean(key, default)
-            setOnCheckedChangeListener { _, isChecked ->
-                prefs.edit().putBoolean(key, isChecked).apply()
-            }
-        }
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+        }, -1, dp(52))
+    }
+
+    private fun slider(title: String, key: String, low: Int, high: Int, default: Int, unit: String = "%") {
+        val value = prefs.getInt(key, default)
+        val label = copy(getString(R.string.slider_value, title, value, unit), 16, Color.WHITE)
+        column.addView(SeekBar(this).apply {
+            contentDescription = title
+            min = low
+            max = high
+            progress = value
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+                override fun onProgressChanged(bar: SeekBar, n: Int, user: Boolean) {
+                    if (user) {
+                        label.text = getString(R.string.slider_value, title, n, unit)
+                        prefs.edit().putInt(key, n).apply()
+                    }
+                }
+            })
+        }, -1, dp(40))
     }
 }

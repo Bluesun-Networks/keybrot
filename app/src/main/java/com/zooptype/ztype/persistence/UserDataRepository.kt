@@ -5,21 +5,7 @@ import android.content.SharedPreferences
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
-/**
- * UserDataRepository: Persistence layer for user-specific data.
- *
- * Stores:
- * - Word frequency boosts (how often the user has selected each word)
- * - Bigram/trigram context data (word pair frequencies)
- * - User preferences (theme, density, etc.)
- *
- * Architecture:
- * - v1: Local SharedPreferences + JSON serialization
- * - Future: Room database with optional cloud sync
- *
- * The abstraction layer means swapping to Room/cloud later
- * requires zero changes to calling code.
- */
+/** Local keyboard preferences and separately erasable learned counts. */
 class UserDataRepository(context: Context) {
 
     val preferences: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -30,7 +16,7 @@ class UserDataRepository(context: Context) {
         if (!prefs.getBoolean("settings_migrated", false)) {
             val old = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
             val edit = prefs.edit()
-            for (key in listOf(KEY_THEME, KEY_DENSITY, KEY_HAPTICS, KEY_HAPTIC_INTENSITY, KEY_ADAPTIVE, KEY_DEBUG)) {
+            for (key in listOf(KEY_THEME, KEY_HAPTICS, KEY_HAPTIC_INTENSITY, KEY_ADAPTIVE)) {
                 if (!prefs.contains(key)) when (val value = old.all[key]) {
                     is String -> edit.putString(key, value)
                     is Boolean -> edit.putBoolean(key, value)
@@ -82,12 +68,6 @@ class UserDataRepository(context: Context) {
 
     // --- Settings Convenience ---
 
-    fun getThemeName(): String = prefs.getString(KEY_THEME, "CYBER_LUMINESCENT") ?: "CYBER_LUMINESCENT"
-    fun setThemeName(name: String) = prefs.edit().putString(KEY_THEME, name).apply()
-
-    fun getNodeDensity(): String = prefs.getString(KEY_DENSITY, "standard") ?: "standard"
-    fun setNodeDensity(density: String) = prefs.edit().putString(KEY_DENSITY, density).apply()
-
     fun getHapticsEnabled(): Boolean = prefs.getBoolean(KEY_HAPTICS, true)
     fun setHapticsEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
 
@@ -96,21 +76,6 @@ class UserDataRepository(context: Context) {
 
     fun getAdaptiveLearning(): Boolean = prefs.getBoolean(KEY_ADAPTIVE, true)
     fun setAdaptiveLearning(enabled: Boolean) = prefs.edit().putBoolean(KEY_ADAPTIVE, enabled).apply()
-
-    fun getDebugOverlay(): Boolean = prefs.getBoolean(KEY_DEBUG, true)
-    fun setDebugOverlay(enabled: Boolean) = prefs.edit().putBoolean(KEY_DEBUG, enabled).apply()
-
-    /**
-     * Get the max visible nodes based on density setting.
-     */
-    fun getMaxVisibleNodes(): Int {
-        return when (getNodeDensity()) {
-            "minimal" -> 5
-            "standard" -> 26
-            "full" -> 50
-            else -> 26
-        }
-    }
 
     /**
      * Clear all user learning data.
@@ -129,10 +94,8 @@ class UserDataRepository(context: Context) {
         private const val KEY_WORD_FREQ = "word_frequencies"
         private const val KEY_BIGRAMS = "bigram_data"
         private const val KEY_THEME = "theme"
-        private const val KEY_DENSITY = "node_density"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_HAPTIC_INTENSITY = "haptic_intensity"
         private const val KEY_ADAPTIVE = "adaptive_learning"
-        private const val KEY_DEBUG = "debug_overlay"
     }
 }
