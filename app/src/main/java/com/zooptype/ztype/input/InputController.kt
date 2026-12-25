@@ -95,7 +95,7 @@ class InputController(private val trie: HybridTrie, private val editor: Editor) 
 
     fun snapshot(): InputSnapshot {
         cached?.takeIf { it.revision == revision }?.let { return it }
-        val predicting = keyboard.predicts && !sensitive && prefix.all { it.isLetter() }
+        val predicting = keyboard.predicts && !sensitive && prefix.all { it.isLetter() || it == '\'' }
         val prediction = if (predicting && prefix.isNotEmpty()) trie.predict(prefix, previousWord, learning) else null
         val concepts = if (!predicting) emptyList() else
             trie.findNode(prefix.ifEmpty { conceptWord ?: "" })?.children?.values

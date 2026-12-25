@@ -106,3 +106,11 @@ Use a dedicated emulator or test profile. This suite installs a debug-only host,
 The instrumented journeys inspect text in real Android editor fields. They cover sphere selection, completion, reset, the mode wheel, phrase boards, dismissal, literal input, cursor replacement, emoji, learning and privacy. Test result XML is under `app/build/outputs/androidTest-results/connected/debug/`. The debug-only InputTestActivity is excluded from release builds.
 
 Connected tests may uninstall the app afterward. Reinstall the generated APK for manual checks. Measure typing accuracy, speed, fatigue and comfort on physical phones separately.
+
+## English dictionary
+
+Run `python3 tools/build_english.py` from the project root to regenerate the supplement and its notices after updating the core dictionary, concept triggers or word sources. The script downloads pinned, checksum-verified inputs. Both outputs are checked in. Builds and the installed keyboard require no dictionary download.
+
+The source lists are SCOWL's large US and UK spellings and SymSpell's English frequency dictionary. The generator folds case, keeps ASCII alphabetic spellings of two or more letters, skips all-caps abbreviations, adds selected contractions and mobile terms, and excludes the core words and concept triggers. See [source attribution and licenses](../app/src/main/assets/english-notices.txt).
+
+The `KBD1` file starts with the four-byte signature and a big-endian 32-bit entry count. Each of the next count + 1 big-endian integers stores a byte offset in the upper 24 bits and a score in the low 8 bits. The final offset marks the end of the sorted, concatenated ASCII spellings. Offsets are relative to the start of this text.

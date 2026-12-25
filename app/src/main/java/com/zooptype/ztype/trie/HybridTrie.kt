@@ -19,6 +19,8 @@ import java.io.InputStreamReader
  */
 class HybridTrie {
 
+    internal var english: EnglishLexicon? = null
+
     val root = TrieNode(type = NodeType.ROOT)
 
     // User frequency boosts (persisted separately)
@@ -92,19 +94,30 @@ class HybridTrie {
     fun predict(prefix: String, previousWord: String?, personalize: Boolean, limit: Int = 3): Prediction {
         val key = prefix.lowercase()
         val matches = mutableMapOf<String, Int>()
+        // Either source can promote an otherwise unranked spelling into the top three.
+        val personal = if (!personalize) emptySet() else {
+            (userFrequencyBoosts.keys.asSequence() + bigramCounts[previousWord]?.keys.orEmpty())
+                .filter { it.startsWith(key) }.toSet()
+        }
+        val extra = english
+        if (extra != null) {
+            for (word in personal) {
+                val frequency = extra.frequency(word)
+                if (frequency > 0) matches[word] = frequency
+            }
+        }
+        val remaining = extra?.collect(key, limit, matches).orEmpty()
         fun collect(node: TrieNode) {
             node.word?.let { matches[it] = node.frequency }
             node.children.values.forEach { if (it.char != null) collect(it) }
         }
         findNode(key)?.let { collect(it) }
-        if (personalize) userFrequencyBoosts.keys.forEach {
-            if (it.startsWith(key)) matches.putIfAbsent(it, 1)
-        }
+        personal.forEach { matches.putIfAbsent(it, 1) }
         val ranked = matches.map { (word, base) ->
             word to wordScore(word, base, previousWord, personalize).coerceAtLeast(1)
         }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
         val groups = ranked.filter { it.first.length > key.length }.groupBy { it.first[key.length] }
-        val scores = groups.mapValues { (_, words) -> words.sumOf { it.second } }
+        val scores = groups.mapValues { (letter, words) -> words.sumOf { it.second } + (remaining[letter] ?: 0) }
         val peak = scores.values.maxOrNull() ?: 1
         val branches = scores.map { (letter, score) ->
             Branch(letter, score.toFloat() / peak, Category.forWord(groups.getValue(letter).first().first))
@@ -169,8 +182,13 @@ class HybridTrie {
             // Load concept suites
             loadConceptSuites(context)
         } catch (e: Exception) {
-            // Fallback: insert basic A-Z if dictionary not found
             loadFallbackDictionary()
+        }
+        // Keep the core vocabulary available even if the supplement is missing.
+        try {
+            english = context.assets.open("english.kbd").use { EnglishLexicon(it) }
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("Keybrot", "Could not load the expanded English dictionary", e)
         }
     }
 

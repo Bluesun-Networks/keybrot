@@ -26,9 +26,11 @@ Keybrot is a one-finger Android keyboard. Flick a globe to find a letter, tap it
 
 The wheel offers **Letters**, **ABC 123**, **Numbers**, **Hex**, **Body & feelings**, **Travel**, and **My phrases**. Tap a phrase to insert it and a space. Edit up to eight phrases in Keybrot. **Appearance → Surface curvature** adjusts how much keys bend near the rim. Set it to zero for the original round keys. The app also controls the starting keyboard, appearance, motion, touch feedback and personal dictionary.
 
-## Scope
+## English dictionary
 
-The English dictionary contains 1,034 bundled entries plus concept triggers and locally learned words. It is small, and category labels are hand assigned. The phrase boards are communication shortcuts. Typing speed and accessibility with people using a physical phone still need evaluation.
+Keybrot includes **146,186 offline spellings**. The sphere supports US and British English, inflected words, common contractions such as **didn’t** and **we’re**, and everyday phone vocabulary. Use the apostrophe key when it appears among the continuations. For a missing name or spelling, switch to **Keys** at any point without losing the letters already entered.
+
+The expanded dictionary combines [SCOWL spelling lists](https://github.com/en-wl/wordlist-diff/tree/rel-2026.02.25) and [SymSpell frequency data](https://github.com/wolfgarbe/SymSpell#frequency-dictionary) with the original vocabulary. See the [notices packaged in the APK](app/src/main/assets/english-notices.txt) and [regeneration instructions](docs/DEVELOPMENT.md#english-dictionary).
 
 See the [input and learning contract](docs/INPUT_AND_LEARNING.md) for ranking, privacy and editing details. The original design notes, flight comparison plan and pilot reports document earlier experiments.
 

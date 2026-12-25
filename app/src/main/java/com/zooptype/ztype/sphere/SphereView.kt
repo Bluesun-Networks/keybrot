@@ -224,7 +224,7 @@ class SphereView(
     ) {
         val x = cx + surfaceRadius * point.x
         val y = centerY + surfaceRadius * point.y
-        val name = letter.uppercase()
+        val name = if (letter == '\'') "Apostrophe" else letter.uppercase()
         val highlighted = pressed?.label == name
         val reach = max(r, 22 * dp)
         targets += Target(name, RectF(x - reach, y - reach, x + reach, y + reach)) {
@@ -242,7 +242,7 @@ class SphereView(
         c.drawCircle(x, y, r, paint)
         ink(color, 0.38f + 0.62f * power, 1f + power * 0.5f)
         c.drawCircle(x, y, r, paint)
-        label(c, name, x, y, min(25 * dp, r * 1.04f),
+        label(c, if (letter == '\'') "’" else name, x, y, min(25 * dp, r * 1.04f),
             if (highlighted) baseColor else ColorUtils.blendARGB(color, Color.WHITE, power), r * 1.65f)
         c.restore()
     }

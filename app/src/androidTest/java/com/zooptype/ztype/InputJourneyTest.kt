@@ -160,7 +160,7 @@ class InputJourneyTest {
         }
     }
 
-    @Test fun didIsAvailableWithoutAnyPersonalDictionary() {
+    @Test fun expandedWordsAreAvailableWithoutAnyPersonalDictionary() {
         val previous = device.executeShellCommand("settings get secure default_input_method").trim()
         val context = instrumentation.targetContext
         val repo = com.zooptype.ztype.persistence.UserDataRepository(context)
@@ -177,6 +177,11 @@ class InputJourneyTest {
             assertTrue(device.hasObject(By.desc("Accept did")))
             click("D"); click("Space")
             assertEquals("did ", text("Plain"))
+            click("D"); click("I"); click("D"); click("N"); click("Apostrophe"); click("T"); click("Space")
+            assertEquals("did didn't ", text("Plain"))
+            // S is on the initial front of the mixed globe.
+            type("SCREENSHOT"); click("Space")
+            assertEquals("did didn't screenshot ", text("Plain"))
         } finally {
             instrumentation.runOnMainSync { repo.setAdaptiveLearning(learning) }
             if (previous.isNotBlank() && previous != "null") device.executeShellCommand("ime set $previous")
@@ -187,10 +192,11 @@ class InputJourneyTest {
         val previous = device.executeShellCommand("settings get secure default_input_method").trim()
         val context = instrumentation.targetContext
         val repo = com.zooptype.ztype.persistence.UserDataRepository(context)
+        val phrases = repo.preferences.getString("phrases", null)
         try {
             instrumentation.runOnMainSync {
                 repo.clearLearningData()
-                repo.preferences.edit().putString("keyboard", "MIXED").apply()
+                repo.preferences.edit().putString("keyboard", "MIXED").remove("phrases").apply()
             }
             useTestIme()
             context.startActivity(Intent().setClassName(context, "com.zooptype.ztype.testing.InputTestActivity")
@@ -229,6 +235,7 @@ class InputJourneyTest {
             assertTrue(device.wait(Until.gone(By.desc("Sphere")), 3000))
             assertEquals("like love I need help I'm lost Yes ", text("Plain"))
         } finally {
+            instrumentation.runOnMainSync { repo.preferences.edit().putString("phrases", phrases).apply() }
             if (previous.isNotBlank() && previous != "null") device.executeShellCommand("ime set $previous")
         }
     }
