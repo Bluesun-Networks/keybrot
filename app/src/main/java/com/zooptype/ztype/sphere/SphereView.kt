@@ -192,7 +192,7 @@ class SphereView(
             for (line in grid) {
                 var previous = false
                 for (point in line) {
-                    val p = globe.project(point)
+                    val p = globe.project(point, style.curvature)
                     if (p.z >= 0f) {
                         if (previous) path.lineTo(cx + r * p.x, cy + r * p.y)
                         else path.moveTo(cx + r * p.x, cy + r * p.y)
@@ -202,7 +202,7 @@ class SphereView(
             }
             c.drawPath(path, paint)
         }
-        val projected = positions.map { globe.project(it) }
+        val projected = positions.map { globe.project(it, style.curvature) }
         for (i in projected.indices.sortedBy { projected[it].z }) {
             val p = projected[i]
             if (p.z < -0.025f) continue
@@ -214,17 +214,29 @@ class SphereView(
                 else -> 0.22f
             }
             val keySize = min(r * cap, 31 * dp) * (0.7f + 0.3f * p.z) * style.keyScale
-            drawKey(c, s, letter, cx + r * p.x, cy + r * p.y, keySize, color, p.z.coerceAtLeast(0f))
+            drawKey(c, s, letter, p, cy, r, keySize, color, p.z.coerceAtLeast(0f))
         }
     }
 
-    private fun drawKey(c: Canvas, s: InputSnapshot, letter: Char, x: Float, y: Float, r: Float, color: Int, power: Float) {
+    private fun drawKey(
+        c: Canvas, s: InputSnapshot, letter: Char, point: Point, centerY: Float, surfaceRadius: Float,
+        r: Float, color: Int, power: Float
+    ) {
+        val x = cx + surfaceRadius * point.x
+        val y = centerY + surfaceRadius * point.y
         val name = letter.uppercase()
         val highlighted = pressed?.label == name
         val reach = max(r, 22 * dp)
         targets += Target(name, RectF(x - reach, y - reach, x + reach, y + reach)) {
             send(Action.Select(letter.toString(), shifted), s.revision)
         }
+        // Compress the key and its glyph towards the horizon, without rotating
+        // the baseline or shrinking the finger target.
+        val angle = Math.toDegrees(atan2(point.y, point.x).toDouble()).toFloat()
+        c.save()
+        c.rotate(angle, x, y)
+        c.scale(style.curvature.radialScale(point.z), 1f, x, y)
+        c.rotate(-angle, x, y)
         aura(c, x, y, r * 1.7f, color, power * 0.46f)
         ink(if (highlighted) color else ColorUtils.blendARGB(baseColor, color, 0.07f + power * 0.16f))
         c.drawCircle(x, y, r, paint)
@@ -232,6 +244,7 @@ class SphereView(
         c.drawCircle(x, y, r, paint)
         label(c, name, x, y, min(25 * dp, r * 1.04f),
             if (highlighted) baseColor else ColorUtils.blendARGB(color, Color.WHITE, power), r * 1.65f)
+        c.restore()
     }
 
     private fun drawBranches(c: Canvas, s: InputSnapshot, progress: Float) {
@@ -247,16 +260,21 @@ class SphereView(
             postInvalidateOnAnimation()
         } else fadingKeys = emptyList()
         aura(c, cx, y, r, accent, 0.18f)
-        val points = s.nodes.mapIndexed { i, node -> branchPosition(i, count, node.weight) }
+        val branches = s.nodes.mapIndexed { i, node -> branchPosition(i, count, node.weight) }
+        val points = branches.map { style.curvature.project(it.x, it.y) }
         val length = r * 0.85f
-        if (style.links) points.forEachIndexed { i, p ->
+        if (style.links) branches.forEachIndexed { i, p ->
             val node = s.nodes[i]
             val color = style.color(node.category)
-            val xEnd = cx + p.x * length
-            val yEnd = y + p.y * length
+            // Project the whole arc, including its endpoint, onto the prediction surface.
             path.rewind()
             path.moveTo(cx, y)
-            path.quadTo((cx + xEnd) / 2 - p.y * r * 0.11f, (y + yEnd) / 2 + p.x * r * 0.11f, xEnd, yEnd)
+            for (step in 1..12) {
+                val t = step / 12f
+                val bend = 0.26f * t * (1f - t)
+                val q = style.curvature.project(p.x * t - p.y * bend, p.y * t + p.x * bend)
+                path.lineTo(cx + q.x * length, y + q.y * length)
+            }
             ink(color, 0.18f * style.glow * node.weight, 9f)
             c.drawPath(path, paint)
             ink(color, 0.33f + 0.67f * node.weight, 0.9f + 2.3f * node.weight)
@@ -271,7 +289,7 @@ class SphereView(
         points.forEachIndexed { i, p ->
             val node = s.nodes[i]
             val keySize = cap * r * (0.83f + 0.17f * node.weight) * style.keyScale * (0.72f + 0.28f * appear)
-            drawKey(c, s, node.letter, cx + p.x * length, y + p.y * length, keySize, style.color(node.category), node.weight)
+            drawKey(c, s, node.letter, p, y, length, keySize, style.color(node.category), node.weight)
         }
         val center = r * 0.21f
         ink(accent)

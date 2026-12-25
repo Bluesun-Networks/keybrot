@@ -202,7 +202,7 @@ class HybridTrie {
             "the" to 100, "be" to 95, "to" to 94, "of" to 93, "and" to 92,
             "a" to 91, "in" to 90, "that" to 89, "have" to 88, "i" to 87,
             "it" to 86, "for" to 85, "not" to 84, "on" to 83, "with" to 82,
-            "he" to 81, "as" to 80, "you" to 79, "do" to 78, "at" to 77,
+            "he" to 81, "as" to 80, "you" to 79, "do" to 78, "at" to 77, "did" to 76, "doing" to 42,
             "this" to 76, "but" to 75, "his" to 74, "by" to 73, "from" to 72,
             "they" to 71, "we" to 70, "say" to 69, "her" to 68, "she" to 67,
             "or" to 66, "an" to 65, "will" to 64, "my" to 63, "one" to 62,

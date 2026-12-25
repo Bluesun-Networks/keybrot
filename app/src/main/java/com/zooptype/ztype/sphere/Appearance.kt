@@ -13,6 +13,7 @@ class Appearance(prefs: SharedPreferences) {
     val palette = Palette.entries.find { it.name == prefs.getString("theme", null) } ?: Palette.CYBER_LUMINESCENT
     val dim = prefs.getInt("dimming", 52) / 100f
     val keyScale = prefs.getInt("key_scale", 100) / 100f
+    val curvature = Curvature(prefs.getInt("curvature", Curvature.DEFAULT))
     val spin = prefs.getInt("spin", 100) / 100f
     val reduced = prefs.getBoolean("reduced_motion", false)
     val grid = prefs.getBoolean("grid", true)

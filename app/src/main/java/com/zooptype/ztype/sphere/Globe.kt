@@ -4,8 +4,34 @@ import kotlin.math.*
 
 data class Point(val x: Float, val y: Float, val z: Float = 0f)
 
-/** Rigid 3D rotation around screen axes. Use an equidistant projection so keys
- * near the horizon don't collapse onto one another as in an orthographic view. */
+/** Blend angular distance with orthographic projection. Even at the highest
+ * setting keep half the angular spacing so keys remain distinct at the rim. */
+class Curvature(percent: Int) {
+    private val blend = percent.coerceIn(0, 100) / 200f
+
+    fun radius(angular: Float, orthographic: Float) = angular + blend * (orthographic - angular)
+
+    /** The radial axis of a tangent disk foreshortens by cos(angle). */
+    fun radialScale(depth: Float) = 1f - blend * (1f - depth.coerceIn(0f, 1f))
+
+    /** Map normalized distances on the prediction surface to the same dome as the globe. */
+    fun project(x: Float, y: Float): Point {
+        val distance = hypot(x, y)
+        if (distance == 0f) return Point(0f, 0f, 1f)
+        val angle = distance * HALF_PI
+        val scale = radius(distance, sin(angle)) / distance
+        return Point(x * scale, y * scale, cos(angle))
+    }
+
+    companion object {
+        const val DEFAULT = 60
+        val FLAT = Curvature(0)
+    }
+}
+
+private val HALF_PI = (PI / 2).toFloat()
+
+/** Rigid 3D rotation around screen axes. */
 class Globe {
     private var xAxis = Point(1f, 0f)
     private var yAxis = Point(0f, 1f)
@@ -42,12 +68,12 @@ class Globe {
         vy *= decay
     }
 
-    fun project(p: Point): Point {
+    fun project(p: Point, curvature: Curvature = Curvature.FLAT): Point {
         val x = p.x * xAxis.x + p.y * yAxis.x + p.z * zAxis.x
         val y = p.x * xAxis.y + p.y * yAxis.y + p.z * zAxis.y
         val z = (p.x * xAxis.z + p.y * yAxis.z + p.z * zAxis.z).coerceIn(-1f, 1f)
         val radius = hypot(x, y)
-        val scale = atan2(radius, z) / (PI.toFloat() / 2) / radius.coerceAtLeast(0.0001f)
+        val scale = curvature.radius(atan2(radius, z) / HALF_PI, radius) / radius.coerceAtLeast(0.0001f)
         return Point(x * scale, y * scale, z)
     }
 

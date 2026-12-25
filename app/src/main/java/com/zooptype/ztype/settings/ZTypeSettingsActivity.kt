@@ -19,6 +19,7 @@ import com.zooptype.ztype.input.Keyboard
 import com.zooptype.ztype.persistence.UserDataRepository
 import com.zooptype.ztype.sphere.Appearance
 import com.zooptype.ztype.sphere.Palette
+import com.zooptype.ztype.sphere.Curvature
 import com.zooptype.ztype.trie.Category
 
 class ZTypeSettingsActivity : AppCompatActivity() {
@@ -84,6 +85,7 @@ class ZTypeSettingsActivity : AppCompatActivity() {
         copy("Open the keyboard again to see your changes.")
         options("theme", palette.name, Palette.entries.map { it.name to it.title })
         slider("Sphere height", "sphere_height", 260, 480, 350, " dp")
+        slider("Surface curvature", "curvature", 0, 100, Curvature.DEFAULT)
         slider("Key size", "key_scale", 85, 115, 100)
         slider("Background dimming", "dimming", 0, 90, 52)
         slider("Glow", "glow", 0, 100, 70)

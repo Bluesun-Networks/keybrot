@@ -160,6 +160,29 @@ class InputJourneyTest {
         }
     }
 
+    @Test fun didIsAvailableWithoutAnyPersonalDictionary() {
+        val previous = device.executeShellCommand("settings get secure default_input_method").trim()
+        val context = instrumentation.targetContext
+        val repo = com.zooptype.ztype.persistence.UserDataRepository(context)
+        val learning = repo.getAdaptiveLearning()
+        try {
+            instrumentation.runOnMainSync { repo.setAdaptiveLearning(false) }
+            useTestIme()
+            context.startActivity(Intent().setClassName(context, "com.zooptype.ztype.testing.InputTestActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            click("Plain")
+            click("Keyboards"); click("Use ABC 123")
+            click("D"); click("I")
+            assertEquals("di", text("Plain"))
+            assertTrue(device.hasObject(By.desc("Accept did")))
+            click("D"); click("Space")
+            assertEquals("did ", text("Plain"))
+        } finally {
+            instrumentation.runOnMainSync { repo.setAdaptiveLearning(learning) }
+            if (previous.isNotBlank() && previous != "null") device.executeShellCommand("ime set $previous")
+        }
+    }
+
     @Test fun sphereFiltersCompletesResetsAndDismisses() {
         val previous = device.executeShellCommand("settings get secure default_input_method").trim()
         val context = instrumentation.targetContext

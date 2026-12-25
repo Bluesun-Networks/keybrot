@@ -24,11 +24,11 @@ Keybrot is a one-finger Android keyboard. Flick a globe to find a letter, tap it
 | Keyboard icon | Choose another Android input method |
 | Tap the dimmed area or ⌄ | Close the keyboard |
 
-The wheel offers **Letters**, **ABC 123**, **Numbers**, **Hex**, **Body & feelings**, **Travel**, and **My phrases**. Tap a phrase to insert it and a space. Edit up to eight phrases in Keybrot. The app also controls the starting keyboard, appearance, motion, touch feedback and personal dictionary.
+The wheel offers **Letters**, **ABC 123**, **Numbers**, **Hex**, **Body & feelings**, **Travel**, and **My phrases**. Tap a phrase to insert it and a space. Edit up to eight phrases in Keybrot. **Appearance → Surface curvature** adjusts how much keys bend near the rim. Set it to zero for the original round keys. The app also controls the starting keyboard, appearance, motion, touch feedback and personal dictionary.
 
 ## Scope
 
-The English dictionary contains 1,006 bundled entries plus concept triggers and locally learned words. It is small, and category labels are hand assigned. The phrase boards are communication shortcuts. Typing speed and accessibility with people using a physical phone still need evaluation.
+The English dictionary contains 1,034 bundled entries plus concept triggers and locally learned words. It is small, and category labels are hand assigned. The phrase boards are communication shortcuts. Typing speed and accessibility with people using a physical phone still need evaluation.
 
 See the [input and learning contract](docs/INPUT_AND_LEARNING.md) for ranking, privacy and editing details. The original design notes, flight comparison plan and pilot reports document earlier experiments.
 

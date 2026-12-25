@@ -4022,5 +4022,117 @@
   {
     "word": "zero",
     "frequency": 31
+  },
+  {
+    "word": "is",
+    "frequency": 305
+  },
+  {
+    "word": "was",
+    "frequency": 222
+  },
+  {
+    "word": "are",
+    "frequency": 205
+  },
+  {
+    "word": "were",
+    "frequency": 158
+  },
+  {
+    "word": "been",
+    "frequency": 138
+  },
+  {
+    "word": "am",
+    "frequency": 121
+  },
+  {
+    "word": "being",
+    "frequency": 88
+  },
+  {
+    "word": "has",
+    "frequency": 172
+  },
+  {
+    "word": "had",
+    "frequency": 169
+  },
+  {
+    "word": "having",
+    "frequency": 78
+  },
+  {
+    "word": "did",
+    "frequency": 155
+  },
+  {
+    "word": "doing",
+    "frequency": 90
+  },
+  {
+    "word": "goes",
+    "frequency": 71
+  },
+  {
+    "word": "went",
+    "frequency": 110
+  },
+  {
+    "word": "gone",
+    "frequency": 73
+  },
+  {
+    "word": "gets",
+    "frequency": 77
+  },
+  {
+    "word": "got",
+    "frequency": 122
+  },
+  {
+    "word": "getting",
+    "frequency": 85
+  },
+  {
+    "word": "gotten",
+    "frequency": 49
+  },
+  {
+    "word": "said",
+    "frequency": 152
+  },
+  {
+    "word": "says",
+    "frequency": 95
+  },
+  {
+    "word": "saying",
+    "frequency": 68
+  },
+  {
+    "word": "made",
+    "frequency": 115
+  },
+  {
+    "word": "took",
+    "frequency": 93
+  },
+  {
+    "word": "seen",
+    "frequency": 84
+  },
+  {
+    "word": "saw",
+    "frequency": 92
+  },
+  {
+    "word": "told",
+    "frequency": 91
+  },
+  {
+    "word": "gave",
+    "frequency": 74
   }
 ]

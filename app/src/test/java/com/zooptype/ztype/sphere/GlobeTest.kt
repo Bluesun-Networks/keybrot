@@ -6,6 +6,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GlobeTest {
+    @Test fun `globe and predictions share a curved surface with a stable rim`() {
+        val g = Globe()
+        for (setting in listOf(0, Curvature.DEFAULT, 100)) {
+            val curvature = Curvature(setting)
+            var previousX = -1f
+            for (i in 0..100) {
+                val t = i / 100f
+                val globe = g.project(Globe.unit(t * PI.toFloat() / 2, 0f), curvature)
+                val prediction = curvature.project(t, 0f)
+                assertEquals(globe.x, prediction.x, 0.0001f)
+                assertEquals(globe.z, prediction.z, 0.0001f)
+                assertTrue(globe.x > previousX)
+                assertTrue(curvature.radialScale(globe.z) in 0.5f..1f)
+                previousX = globe.x
+            }
+            assertEquals(1f, previousX, 0.0001f)
+            assertEquals(1f, curvature.radialScale(1f), 0f)
+        }
+        val curved = Curvature(Curvature.DEFAULT)
+        assertTrue(curved.project(.5f, 0f).x > .5f)
+        assertTrue(curved.radialScale(0f) < 1f)
+        assertEquals(.5f, Curvature.FLAT.project(.5f, 0f).x, 0f)
+        assertEquals(1f, Curvature.FLAT.radialScale(0f), 0f)
+    }
+
     @Test fun `every key can be brought to the front and L starts visible`() {
         Keyboard.entries.filter { it.keys.isNotEmpty() }.forEach { mode ->
             val points = Globe.points(mode.keys.length)
